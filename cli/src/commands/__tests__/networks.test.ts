@@ -150,7 +150,7 @@ describe("networksCommand and helpers", () => {
     );
 
     for (const r of resources) {
-      const group = r.stack ?? "default";
+      const group = r.stack || "default";
       const resourceDir = r.dir ? join(tempDir, r.dir) : join(tempDir, "services", group, r.name);
       mkdirSync(resourceDir, { recursive: true });
       writeFileSync(
@@ -161,7 +161,7 @@ describe("networksCommand and helpers", () => {
             appName: r.name,
             appType: r.appType,
             runtime: "bun",
-            ...(r.stack ? { stack: r.stack } : {}),
+            ...(r.stack !== undefined ? { stack: r.stack } : {}),
             ...(r.port ? { port: r.port } : {}),
             ...(r.basePath ? { basePath: r.basePath } : {}),
             ...(r.apiPath ? { apiPath: r.apiPath } : {}),
@@ -649,6 +649,32 @@ describe("networksCommand and helpers", () => {
         `Stack "${stack}" not found`,
       );
       expect(hostPortPlan.createHostPortPlan).not.toHaveBeenCalled();
+    });
+
+    it('rejects --stack "" in text and --json modes even when a service manifest has "stack": ""', async () => {
+      setupProject("acme", [
+        { name: "loose", appType: "backend", stack: "", port: 4001 },
+        { name: "web", appType: "frontend", stack: "shop", port: 5173 },
+      ]);
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { exit } = captureExit();
+
+      await expect(
+        networksCommand.parseAsync(["node", "flisk", "--stack", ""], { from: "node" }),
+      ).rejects.toThrow();
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(stripVTControlCharacters(error.mock.calls.flat().join("\n"))).toContain(
+        'Stack "" not found',
+      );
+
+      const lines = captureLogLines();
+      await expect(
+        networksCommand.parseAsync(["node", "flisk", "--stack", "", "--json"], { from: "node" }),
+      ).rejects.toThrow();
+      const envelope = JSON.parse(lines.join("\n"));
+      expect(envelope.data).toBeNull();
+      expect(envelope.errors[0]?.code).toBe("STACK_NOT_FOUND");
+      expect(envelope.errors[0]?.message).toContain('Stack "" not found');
     });
 
     describe("native local-process project", () => {

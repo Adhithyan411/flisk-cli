@@ -78,6 +78,12 @@ describe("getResourcesForStack", () => {
     expect(getResourcesForStack("backend", resources)).toEqual([resources[0]]);
     expect(getResourcesForStack("missing", resources)).toEqual([]);
   });
+
+  it("returns no resources for an empty stack name even when a resource has stack ''", () => {
+    const resources = [stacked("loose", ""), stacked("api", "backend")];
+
+    expect(getResourcesForStack("", resources)).toEqual([]);
+  });
 });
 
 describe("stackExists", () => {
@@ -86,5 +92,11 @@ describe("stackExists", () => {
 
     expect(stackExists("backend", resources)).toBe(true);
     expect(stackExists("frontend", resources)).toBe(false);
+  });
+
+  it("never treats an empty stack name as an existing stack", () => {
+    const resources = [stacked("loose", ""), stacked("api", "backend")];
+
+    expect(stackExists("", resources)).toBe(false);
   });
 });
