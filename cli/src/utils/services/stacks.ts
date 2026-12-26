@@ -65,11 +65,13 @@ export function getResourcesForStack(
   stackName: string,
   resources?: DiscoveredResource[],
 ): DiscoveredResource[] {
+  if (!stackName) return [];
   const allResources = resources ?? discoverResources();
   return allResources.filter((r) => r.stack === stackName);
 }
 
 export function stackExists(stackName: string, resources?: DiscoveredResource[]): boolean {
+  if (!stackName) return false;
   const resourcesToSearch = resources ?? discoverResources();
   return resourcesToSearch.some((resource) => resource.stack === stackName);
 }

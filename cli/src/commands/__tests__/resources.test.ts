@@ -192,6 +192,17 @@ describe("resources command", () => {
     await expectResourcesExit(["--stack", "nonexistent"]);
   });
 
+  it('rejects --stack "" in text mode even when a service manifest has "stack": ""', async () => {
+    setupProject([
+      { name: "loose", type: "backend", stack: "", port: 4001 },
+      { name: "api", type: "backend", stack: "shop", port: 4000 },
+    ]);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expectResourcesExit(["--stack", ""]);
+    expect(errorSpy.mock.calls.flat().join("\n")).toContain('Stack "" not found');
+    errorSpy.mockRestore();
+  });
+
   it("emits JSON machine error when requested stack does not exist with --json", async () => {
     setupProject([{ name: "api", type: "backend", stack: "shop", port: 4000 }]);
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});

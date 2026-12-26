@@ -47,10 +47,14 @@ export function discoverStacks(resources = discoverResources()) {
     return stacks.sort((a, b) => a.name.localeCompare(b.name));
 }
 export function getResourcesForStack(stackName, resources) {
+    if (!stackName)
+        return [];
     const allResources = resources ?? discoverResources();
     return allResources.filter((r) => r.stack === stackName);
 }
 export function stackExists(stackName, resources) {
+    if (!stackName)
+        return false;
     const resourcesToSearch = resources ?? discoverResources();
     return resourcesToSearch.some((resource) => resource.stack === stackName);
 }
