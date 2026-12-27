@@ -1,6 +1,6 @@
 # How `flisk logs` works inside
 
-Read this before you change how Flisk writes or reads the logs of local processes. It takes about ten minutes, and ends with a real task to practise on: [#894](https://github.com/flisk-sh/flisk-cli/issues/894).
+Read this before you change how Flisk writes or reads the logs of local processes. It takes about ten minutes.
 
 It covers services that run as plain processes on your computer. Services that run through Tilt use [`tilt-logs.ts`](../../cli/src/utils/tilt-logs.ts) instead.
 
@@ -54,37 +54,36 @@ The default run is `current`. This matters for performance, because the two ways
 
 | Call | What it reads |
 |---|---|
-| `readNativeLogLines(root, ["api"], { tail: 200 })` | `api.log`, once |
-| The same call with `run: "current"`, as `flisk logs` makes it | `api.log` and `api.log.1`, twice each: once to list the runs, once to get the lines |
+| `readNativeLogLines(root, ["api"], { tail: 200 })` | `api.log`, from the end |
+| The same call with `run: "current"`, as `flisk logs` makes it | `api.log` from the end, then `api.log.1` from the end if the run has fewer lines than `--tail` |
 
-## Practice: make `--tail` cheap (#894)
+## How `--tail` stays cheap (#894)
 
-**The problem.** Asking for 200 lines parses every line in the file. The cost follows the size of the log, not the size of the answer.
+Reading goes backwards in 64 KB blocks and stops once the lines and their run are known. So the cost follows the size of the answer and the distance to the run's `started` marker, not the size of the log.
 
-**What is already done.** The issue was written against older code, so some of it has changed:
+| Function | When it is used |
+|---|---|
+| `tryReadLegacyLogTail` | The log has no run markers |
+| `tryReadNativeRunTail` | A run is selected |
+| `readNativeLogEntriesTail` | No run is selected |
 
-- Rotation exists, with tests.
-- `readLogTail` reads a file from the end in 64 KB blocks, with tests. `readNativeLogLines` does not use it yet.
+The two `try` functions return `undefined` when they can't be sure of the answer. Then `readNativeLogLines` parses both files in full, as it did before. Keep that fallback: a slow right answer is better than a fast wrong one.
 
-**What is left.** Make `readNativeLogLines` stop early, both with and without a selected run.
+### Seven traps
 
-### Six traps
-
-`readLogTail` cannot simply replace the current reader. Check each of these:
+A backward reader gets these wrong easily. Check each of them when you change this code:
 
 1. **The run can be lost.** The `started` marker may be far above the last 200 lines. Without it, a line has no run.
 2. **Markers use up the count.** `readLogTail` counts marker lines, and they are hidden later. Asking for 200 can give you fewer.
 3. **Copied markers are not new runs.** After a rotation, a file can begin with up to five old `started` markers.
 4. **Old logs may have no markers.** `--run current` must still return their lines.
-5. **`--since` works differently.** Today every line is checked. `readLogTail` stops at the first older line, so lines that are out of order can give another result.
-6. **A missing file is normal.** A service that has written nothing has no log. The current reader returns no lines, but `readLogTail` throws.
+5. **`--since` checks every line.** Lines can be out of order, so do not stop at the first older one, as `readLogTail` does.
+6. **A missing file is normal.** A service that has written nothing has no log. The answer is no lines, not an error.
+7. **The log can rotate between two reads.** Then `api.log.1` is the file you just read, and its lines would come twice.
 
-### A path that works
+### Test a change
 
-1. **Measure both calls** from the table above, before and after. Run each a few times and report the median.
-2. **Write the failing test first**, in [`native-log.test.ts`](../../cli/src/utils/__tests__/native-log.test.ts). Its `writeLog()` helper makes large logs, and its `node:fs` mock already counts calls. Extend the mock to count bytes read. A limit on bytes gives the same result on every machine; a limit on milliseconds does not.
-3. **Fix the call without a run**, then the call with one.
-4. **Add a test for each trap** that no test covers yet.
+Limit the bytes read, not the milliseconds: a byte limit gives the same result on every machine. The `node:fs` mock in [`native-log.test.ts`](../../cli/src/utils/__tests__/native-log.test.ts) counts them, and its `writeLog()` helper makes large logs.
 
 These tests protect the current behaviour and should pass without edits:
 

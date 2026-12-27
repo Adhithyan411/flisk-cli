@@ -1,6 +1,14 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createTempDir } from "../../test-support/index.js";
@@ -22,6 +30,8 @@ const fsCalls = vi.hoisted(() => ({
   chmodSync: 0,
   createWriteStream: 0,
   readBytes: 0,
+  /** Runs before each openSync, so a test can rotate a log between two reads. */
+  beforeOpen: null as ((path: string) => void) | null,
 }));
 
 vi.mock("node:fs", async (importOriginal) => {
@@ -37,6 +47,11 @@ vi.mock("node:fs", async (importOriginal) => {
         return result;
       },
     }),
+
+    openSync: ((...args: Parameters<typeof actual.openSync>) => {
+      fsCalls.beforeOpen?.(String(args[0]));
+      return actual.openSync(...args);
+    }) as typeof actual.openSync,
 
     readSync: new Proxy(actual.readSync, {
       apply(target, thisArg, args) {
@@ -123,6 +138,94 @@ describe("readLogTail (#3720)", () => {
 });
 
 describe("readNativeLogLines (#3720)", () => {
+  it.each([
+    { rotated: "no rotated file", rotatedRun: null },
+    { rotated: "a rotated file that ends in an older run", rotatedRun: 1 },
+  ])(
+    "reads a bounded number of bytes just after a restart, with $rotated (#894)",
+    ({ rotatedRun }) => {
+      const root = createTempDir("flisk-native-");
+      const path = nativeLogPath(root, "api");
+      mkdirSync(join(root, ".flisk", "native", "logs"), { recursive: true });
+      const run1 = `${stamp(0)} [flisk] run 1 started (pid 100)\n`;
+      if (rotatedRun !== null) {
+        writeLog(`${path}.1`, 100_000);
+        writeFileSync(`${path}.1`, `${run1}${stamp(1)} before rotation\n`, { flag: "a" });
+      }
+      writeLog(path, 100_000);
+      const recent = Array.from({ length: 50 }, (_, i) => `${stamp(100_001 + i)} new ${i}`);
+      writeFileSync(
+        path,
+        `${[`${stamp(100_000)} [flisk] run 2 started (pid 200)`, ...recent].join("\n")}\n`,
+        { flag: "a" },
+      );
+      fsCalls.readBytes = 0;
+
+      const lines = readNativeLogLines(root, ["api"], { tail: 200, run: "current" });
+
+      expect(lines.map((line) => line.text)).toEqual(recent.map((_, i) => `new ${i}`));
+      expect(lines.every((line) => line.run === "2")).toBe(true);
+      expect(fsCalls.readBytes).toBeGreaterThan(0);
+      expect(fsCalls.readBytes).toBeLessThanOrEqual(256 * 1024);
+    },
+  );
+  it("returns a whole run that spans both files when it is shorter than the tail (#894)", () => {
+    const root = createTempDir("flisk-native-");
+    const path = nativeLogPath(root, "api");
+    mkdirSync(join(root, ".flisk", "native", "logs"), { recursive: true });
+    const run2 = `${stamp(100_000)} [flisk] run 2 started (pid 200)\n`;
+    writeLog(`${path}.1`, 100_000);
+    writeFileSync(`${path}.1`, `${run2}${stamp(100_001)} first\n`, { flag: "a" });
+    writeFileSync(path, `${run2}${stamp(100_002)} second\n`);
+    fsCalls.readBytes = 0;
+
+    const lines = readNativeLogLines(root, ["api"], { tail: 200, run: "current" });
+
+    expect(lines.map((line) => line.text)).toEqual(["first", "second"]);
+    expect(fsCalls.readBytes).toBeLessThanOrEqual(256 * 1024);
+  });
+  it("still finds a run whose output lies before a newer run in the rotated file (#894)", () => {
+    const root = createTempDir("flisk-native-");
+    const path = nativeLogPath(root, "api");
+    mkdirSync(join(root, ".flisk", "native", "logs"), { recursive: true });
+    const run1 = `${stamp(0)} [flisk] run 1 started (pid 100)\n`;
+    const run2 = `${stamp(2)} [flisk] run 2 started (pid 200)\n`;
+    writeFileSync(`${path}.1`, `${run1}${stamp(1)} from run 1\n${run2}${stamp(3)} from run 2\n`);
+    writeFileSync(path, `${run1}${run2}${stamp(4)} more from run 2\n`);
+
+    for (const run of ["previous", "1"]) {
+      const lines = readNativeLogLines(root, ["api"], { tail: 200, run });
+      expect(lines.map((line) => line.text)).toEqual(["from run 1"]);
+    }
+  });
+  it.each([
+    { kind: "with run markers", marker: `${stamp(0)} [flisk] run 1 started (pid 100)\n`, opens: 1 },
+    // The marker scan opens the rotated file once before the tail read does.
+    { kind: "without run markers", marker: "", opens: 2 },
+  ])(
+    "does not return lines twice when a log $kind rotates between the two reads (#894)",
+    ({ marker, opens }) => {
+      const root = createTempDir("flisk-native-");
+      const path = nativeLogPath(root, "api");
+      mkdirSync(join(root, ".flisk", "native", "logs"), { recursive: true });
+      writeFileSync(`${path}.1`, `${marker}${stamp(1)} replaced\n`);
+      writeFileSync(path, `${marker}${stamp(2)} first\n${stamp(3)} second\n`);
+      let seen = 0;
+      fsCalls.beforeOpen = (opened) => {
+        if (opened !== `${path}.1` || ++seen !== opens) return;
+        renameSync(path, `${path}.1`);
+        writeFileSync(path, `${marker}${stamp(4)} third\n`);
+      };
+
+      try {
+        const lines = readNativeLogLines(root, ["api"], { tail: 200, run: "current" });
+        expect(seen).toBeGreaterThanOrEqual(opens);
+        expect(lines.map((line) => line.text)).toEqual(["first", "second", "third"]);
+      } finally {
+        fsCalls.beforeOpen = null;
+      }
+    },
+  );
   it("returns legacy output across rotated logs (#894)", () => {
     const root = createTempDir("flisk-native-");
     const path = nativeLogPath(root, "api");

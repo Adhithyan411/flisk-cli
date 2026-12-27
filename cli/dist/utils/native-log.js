@@ -243,9 +243,19 @@ export function readNativeLogEntriesTail(path, tail, cutoffMs = null) {
     }
     return entries.reverse();
 }
+/** The file's inode, or null when it can't be read; the inode survives the rename a rotation does. */
+function inodeOf(path) {
+    try {
+        return statSync(path).ino;
+    }
+    catch {
+        return null;
+    }
+}
 /**
  * Reads up to tail matching entries from a single log file.
- * Resolves their run using its start marker.
+ * Resolves their run using its start marker. Returns "missing" when there is no such file,
+ * and undefined when the run can't be resolved from this file alone.
  */
 function readRunTailInFile(path, selector, tail, cutoffMs, joinedToCurrent = false) {
     const pending = [];
@@ -295,8 +305,8 @@ function readRunTailInFile(path, selector, tail, cutoffMs, joinedToCurrent = fal
             }
         }
     }
-    catch {
-        return undefined;
+    catch (error) {
+        return error.code === "ENOENT" ? "missing" : undefined;
     }
     return undefined;
 }
@@ -305,22 +315,31 @@ function readRunTailInFile(path, selector, tail, cutoffMs, joinedToCurrent = fal
  * Falls back to the full reader when run attribution is uncertain.
  */
 export function tryReadNativeRunTail(path, selector, tail, cutoffMs = null) {
+    const inode = inodeOf(path);
     const current = readRunTailInFile(path, selector, tail, cutoffMs);
-    if (current === undefined) {
+    if (current === undefined || current === "missing") {
         return undefined;
     }
     if (current.entries.length >= tail) {
         return current.entries;
     }
+    const rotatedPath = `${path}.1`;
     const remaining = tail - current.entries.length;
-    const rotated = readRunTailInFile(`${path}.1`, "current", remaining, cutoffMs, true);
-    // Only combine output when the same run spans both files.
-    if (rotated === undefined ||
-        rotated.runId !== current.runId ||
-        rotated.entries.length < remaining) {
+    const rotated = readRunTailInFile(rotatedPath, "current", remaining, cutoffMs, true);
+    // Without a rotated file, the current one holds the whole run.
+    if (rotated === "missing") {
+        return current.entries;
+    }
+    // A rotation between the two reads makes the rotated file the one just read; its lines would come twice.
+    if (rotated === undefined || inodeOf(rotatedPath) === inode) {
         return undefined;
     }
-    return [...rotated.entries, ...current.entries];
+    if (rotated.runId === current.runId) {
+        return [...rotated.entries, ...current.entries];
+    }
+    // The rotated file ends in an older run, so the selected run started after the rotation and is complete.
+    // When it ends in a newer run, the selected run's output may lie further back in it.
+    return Number(rotated.runId) < Number(current.runId) ? current.entries : undefined;
 }
 /**
  * Returns the file size when no run-marker prefix exists.
@@ -409,6 +428,7 @@ function readUnmarkedLogTail(path, tail, cutoffMs, joinedToCurrent = false) {
  * Undefined delegates to the normal run-aware reader.
  */
 export function tryReadLegacyLogTail(path, selector, tail, cutoffMs) {
+    const inode = inodeOf(path);
     const currentSize = unmarkedLogSize(path);
     if (currentSize === undefined) {
         return undefined;
@@ -430,7 +450,8 @@ export function tryReadLegacyLogTail(path, selector, tail, cutoffMs) {
         return current;
     }
     const rotated = readUnmarkedLogTail(rotatedPath, tail - current.length, cutoffMs, currentSize > 0);
-    if (rotated === undefined) {
+    // As in tryReadNativeRunTail: a rotation between the two reads would return the same lines twice.
+    if (rotated === undefined || inodeOf(rotatedPath) === inode) {
         return undefined;
     }
     return [...rotated, ...current];
