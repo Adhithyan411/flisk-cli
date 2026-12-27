@@ -3,7 +3,7 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, } from "node:fs";
 import { join } from "node:path";
 import chalk from "chalk";
-import { nativeRunIds, readNativeLogEntries, readNativeRunLog } from "../native-log.js";
+import { nativeRunIds, readNativeLogEntries, readNativeLogEntriesTail, readNativeRunLog, tryReadLegacyLogTail, tryReadNativeRunTail, } from "../native-log.js";
 import { bootTimeMs, processStartTime } from "../process-identity.js";
 import { isProcessAlive } from "./ready.js";
 /**
@@ -279,16 +279,38 @@ export function readNativeLogLines(projectRoot, services, options) {
     const lines = [];
     for (const resource of services) {
         const path = nativeLogPath(projectRoot, resource);
-        const selected = selectedRunIds(path, options.run);
-        // A service waiting on dependencies may only have output from an earlier supervisor.
-        const currentStart = selected === null ? undefined : options.runStartedAt;
-        const from = currentStart === undefined ? cutoff : Math.max(cutoff ?? currentStart, currentStart);
-        // With no run selector only the current file is read, as before; a selected previous run may live in the rotated one.
-        const entries = options.run === undefined ? readNativeLogEntries(path) : readNativeRunLog(path);
-        const kept = entries
-            .filter((entry) => selected === null || (entry.run !== null && selected.has(entry.run)))
-            .filter((entry) => from === null || (entry.time !== null && Date.parse(entry.time) >= from))
-            .slice(-options.tail);
+        const canOptimize = Number.isInteger(options.tail) && options.tail > 0;
+        const runCutoff = options.runStartedAt === undefined
+            ? cutoff
+            : Math.max(cutoff ?? options.runStartedAt, options.runStartedAt);
+        const legacy = canOptimize
+            ? tryReadLegacyLogTail(path, options.run, options.tail, cutoff)
+            : undefined;
+        const fast = legacy ??
+            (options.run !== undefined && canOptimize
+                ? tryReadNativeRunTail(path, options.run, options.tail, runCutoff)
+                : undefined);
+        let kept;
+        if (fast !== undefined) {
+            kept = fast;
+        }
+        else {
+            const selected = selectedRunIds(path, options.run);
+            // A service waiting on dependencies may only have output from an earlier supervisor.
+            const currentStart = selected === null ? undefined : options.runStartedAt;
+            const from = currentStart === undefined ? cutoff : Math.max(cutoff ?? currentStart, currentStart);
+            // With no run selector only the current file is read.
+            // A selected previous run may live in the rotated one.
+            const entries = options.run === undefined
+                ? canOptimize
+                    ? readNativeLogEntriesTail(path, options.tail, from)
+                    : readNativeLogEntries(path)
+                : readNativeRunLog(path);
+            kept = entries
+                .filter((entry) => selected === null || (entry.run !== null && selected.has(entry.run)))
+                .filter((entry) => from === null || (entry.time !== null && Date.parse(entry.time) >= from))
+                .slice(-options.tail);
+        }
         for (const entry of kept) {
             lines.push({
                 ...(entry.seq === undefined ? {} : { seq: entry.seq }),
