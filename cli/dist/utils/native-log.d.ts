@@ -26,15 +26,31 @@ export declare function isValidNativeRun(value: string): boolean;
 /** Highest sequence number already present in these logs (current and rotated); 0 when none is numbered yet. */
 export declare function maxNativeLogSeq(paths: readonly string[]): number;
 /**
- * The last `tail` non-empty lines of a log, oldest first, read from the end of the file in blocks so memory follows the
- * size of the answer, not of the file. With `cutoffMs`, reading stops at the first line whose timestamp is older; lines
- * with no timestamp are skipped, as before. A trailing `\r` is dropped. A `tail` of 0 or less reads every line.
+ * The last `tail` non-empty lines of a log, oldest first.
+ * With `cutoffMs`, stops at the first older timestamp.
+ * A tail of 0 or less reads every line.
  */
 export declare function readLogTail(path: string, tail: number, cutoffMs?: number | null): string[];
 /** All output lines of a service, from the rotated and current logs, with markers hidden and a `run` on each line. */
 export declare function readNativeRunLog(path: string): NativeLogEntry[];
 /** All output lines of the current file only; used when no `--run` selector was given. */
 export declare function readNativeLogEntries(path: string): NativeLogEntry[];
+/**
+ * Reads the last matching output entries from the current log.
+ * Scans backward until the requested tail and its run attribution
+ * have been resolved.
+ */
+export declare function readNativeLogEntriesTail(path: string, tail: number, cutoffMs?: number | null): NativeLogEntry[];
+/**
+ * Attempts to satisfy a selected-run tail using backward reads.
+ * Falls back to the full reader when run attribution is uncertain.
+ */
+export declare function tryReadNativeRunTail(path: string, selector: string, tail: number, cutoffMs?: number | null): NativeLogEntry[] | undefined;
+/**
+ * Fast path for legacy logs containing no run markers.
+ * Undefined delegates to the normal run-aware reader.
+ */
+export declare function tryReadLegacyLogTail(path: string, selector: string | undefined, tail: number, cutoffMs: number | null): NativeLogEntry[] | undefined;
 /** Every run id in a service's logs, numeric order oldest first (a run can have written no output). */
 export declare function nativeRunIds(path: string): string[];
 /** The highest run id already in a service's logs, or null when it has never been supervised. */

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
-import { chmodSync, closeSync, createWriteStream, openSync, readFileSync, readSync, renameSync, statSync, } from "node:fs";
+import { chmodSync, closeSync, createWriteStream, fstatSync, openSync, readFileSync, readSync, renameSync, statSync, } from "node:fs";
 /**
  * Size at which a local process's log is rotated to `<service>.log.1` (one old file is kept), so a noisy dev server
  * cannot fill the disk (#3720). Maintainers may tune this number.
@@ -61,20 +61,13 @@ export function maxNativeLogSeq(paths) {
     }
     return max;
 }
-/**
- * The last `tail` non-empty lines of a log, oldest first, read from the end of the file in blocks so memory follows the
- * size of the answer, not of the file. With `cutoffMs`, reading stops at the first line whose timestamp is older; lines
- * with no timestamp are skipped, as before. A trailing `\r` is dropped. A `tail` of 0 or less reads every line.
- */
-export function readLogTail(path, tail, cutoffMs = null) {
-    const limit = tail > 0 ? tail : Number.POSITIVE_INFINITY;
-    const found = [];
+/** Yields raw log lines from newest to oldest, reading one block at a time. */
+function* readLogLinesBackward(path) {
     const fd = openSync(path, "r");
     try {
-        let position = statSync(path).size;
-        // Bytes of a line whose start lies in a block not read yet.
+        let position = fstatSync(fd).size;
         let carry = Buffer.alloc(0);
-        while (found.length < limit) {
+        while (true) {
             const atStart = position === 0;
             let pieces;
             if (atStart) {
@@ -85,26 +78,20 @@ export function readLogTail(path, tail, cutoffMs = null) {
                 const size = Math.min(TAIL_BLOCK_BYTES, position);
                 position -= size;
                 const block = Buffer.alloc(size);
-                readSync(fd, block, 0, size, position);
+                let offset = 0;
+                while (offset < size) {
+                    const bytesRead = readSync(fd, block, offset, size - offset, position + offset);
+                    if (bytesRead === 0) {
+                        throw new Error("Log file changed while reading");
+                    }
+                    offset += bytesRead;
+                }
                 const joined = carry.length > 0 ? Buffer.concat([block, carry]) : block;
                 pieces = splitLines(joined);
-                // The first piece may continue in the previous block; keep it until that block is read.
                 carry = pieces.shift() ?? Buffer.alloc(0);
             }
-            for (let index = pieces.length - 1; index >= 0 && found.length < limit; index -= 1) {
-                let line = pieces[index]?.toString("utf-8") ?? "";
-                if (line.endsWith("\r"))
-                    line = line.slice(0, -1);
-                if (!line)
-                    continue;
-                if (cutoffMs !== null) {
-                    const time = TIMESTAMP.exec(line)?.[1];
-                    if (!time)
-                        continue;
-                    if (Date.parse(time) < cutoffMs)
-                        return found.reverse();
-                }
-                found.push(line);
+            for (let index = pieces.length - 1; index >= 0; index -= 1) {
+                yield pieces[index]?.toString("utf-8") ?? "";
             }
             if (atStart)
                 break;
@@ -112,6 +99,30 @@ export function readLogTail(path, tail, cutoffMs = null) {
     }
     finally {
         closeSync(fd);
+    }
+}
+/**
+ * The last `tail` non-empty lines of a log, oldest first.
+ * With `cutoffMs`, stops at the first older timestamp.
+ * A tail of 0 or less reads every line.
+ */
+export function readLogTail(path, tail, cutoffMs = null) {
+    const limit = tail > 0 ? tail : Number.POSITIVE_INFINITY;
+    const found = [];
+    for (const raw of readLogLinesBackward(path)) {
+        const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+        if (!line)
+            continue;
+        if (cutoffMs !== null) {
+            const time = TIMESTAMP.exec(line)?.[1];
+            if (!time)
+                continue;
+            if (Date.parse(time) < cutoffMs)
+                break;
+        }
+        found.push(line);
+        if (found.length >= limit)
+            break;
     }
     return found.reverse();
 }
@@ -176,6 +187,274 @@ export function readNativeRunLog(path) {
 /** All output lines of the current file only; used when no `--run` selector was given. */
 export function readNativeLogEntries(path) {
     return entriesFromText(logTexts(path, false).join("\n"));
+}
+/**
+ * Reads the last matching output entries from the current log.
+ * Scans backward until the requested tail and its run attribution
+ * have been resolved.
+ */
+export function readNativeLogEntriesTail(path, tail, cutoffMs = null) {
+    const entries = [];
+    let assigned = 0;
+    let laterRun = null;
+    let isLast = true;
+    try {
+        for (const raw of readLogLinesBackward(path)) {
+            const line = !isLast && raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+            isLast = false;
+            if (!line)
+                continue;
+            const body = splitBody(line);
+            const marker = parseNativeRunMarker(body.text);
+            if (marker) {
+                if (marker.event === "started") {
+                    // Fall back if we encounter start markers out of order.
+                    if (laterRun !== null && Number(marker.runId) > Number(laterRun)) {
+                        return readNativeLogEntries(path)
+                            .filter((entry) => cutoffMs === null || (entry.time !== null && Date.parse(entry.time) >= cutoffMs))
+                            .slice(-tail);
+                    }
+                    laterRun = marker.runId;
+                    // Attribute the output collected since the last marker.
+                    for (const entry of entries.slice(assigned)) {
+                        entry.run = marker.runId;
+                    }
+                    assigned = entries.length;
+                    if (entries.length >= tail)
+                        break;
+                }
+                // Supervisor markers are never visible output.
+                continue;
+            }
+            // Enough output collected; keep looking for its start marker.
+            if (entries.length >= tail)
+                continue;
+            if (cutoffMs === null || (body.time !== null && Date.parse(body.time) >= cutoffMs)) {
+                entries.push({
+                    ...body,
+                    run: null,
+                });
+            }
+        }
+    }
+    catch {
+        // Missing or unreadable logs contribute no output.
+        return [];
+    }
+    return entries.reverse();
+}
+/** The file's inode, or null when it can't be read; the inode survives the rename a rotation does. */
+function inodeOf(path) {
+    try {
+        return statSync(path).ino;
+    }
+    catch {
+        return null;
+    }
+}
+/**
+ * Reads up to tail matching entries from a single log file.
+ * Resolves their run using its start marker. Returns "missing" when there is no such file,
+ * and undefined when the run can't be resolved from this file alone.
+ */
+function readRunTailInFile(path, selector, tail, cutoffMs, joinedToCurrent = false) {
+    const pending = [];
+    let laterRun = null;
+    let isLast = !joinedToCurrent;
+    try {
+        for (const raw of readLogLinesBackward(path)) {
+            const line = !isLast && raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+            isLast = false;
+            if (!line)
+                continue;
+            const body = splitBody(line);
+            const marker = parseNativeRunMarker(body.text);
+            if (marker) {
+                if (marker.event !== "started")
+                    continue;
+                // Unexpected marker ordering requires the full reader.
+                if (laterRun !== null && Number(marker.runId) >= Number(laterRun)) {
+                    return undefined;
+                }
+                const matches = selector === "current"
+                    ? laterRun === null
+                    : selector === "previous"
+                        ? laterRun !== null
+                        : marker.runId === String(Number(selector));
+                if (matches) {
+                    return {
+                        runId: marker.runId,
+                        entries: pending.reverse().map((entry) => ({
+                            ...entry,
+                            run: marker.runId,
+                        })),
+                    };
+                }
+                laterRun = marker.runId;
+                // The collected output belongs to a different run.
+                pending.length = 0;
+                continue;
+            }
+            if (pending.length >= tail)
+                continue;
+            if (cutoffMs === null || (body.time !== null && Date.parse(body.time) >= cutoffMs)) {
+                pending.push({
+                    ...body,
+                    run: null,
+                });
+            }
+        }
+    }
+    catch (error) {
+        return error.code === "ENOENT" ? "missing" : undefined;
+    }
+    return undefined;
+}
+/**
+ * Attempts to satisfy a selected-run tail using backward reads.
+ * Falls back to the full reader when run attribution is uncertain.
+ */
+export function tryReadNativeRunTail(path, selector, tail, cutoffMs = null) {
+    const inode = inodeOf(path);
+    const current = readRunTailInFile(path, selector, tail, cutoffMs);
+    if (current === undefined || current === "missing") {
+        return undefined;
+    }
+    if (current.entries.length >= tail) {
+        return current.entries;
+    }
+    const rotatedPath = `${path}.1`;
+    const remaining = tail - current.entries.length;
+    const rotated = readRunTailInFile(rotatedPath, "current", remaining, cutoffMs, true);
+    // Without a rotated file, the current one holds the whole run.
+    if (rotated === "missing") {
+        return current.entries;
+    }
+    // A rotation between the two reads makes the rotated file the one just read; its lines would come twice.
+    if (rotated === undefined || inodeOf(rotatedPath) === inode) {
+        return undefined;
+    }
+    if (rotated.runId === current.runId) {
+        return [...rotated.entries, ...current.entries];
+    }
+    // The rotated file ends in an older run, so the selected run started after the rotation and is complete.
+    // When it ends in a newer run, the selected run's output may lie further back in it.
+    return Number(rotated.runId) < Number(current.runId) ? current.entries : undefined;
+}
+/**
+ * Returns the file size when no run-marker prefix exists.
+ * Returns undefined when markers may exist or the file
+ * cannot be inspected safely.
+ */
+function unmarkedLogSize(path) {
+    const needle = Buffer.from("[flisk] run ");
+    try {
+        const fd = openSync(path, "r");
+        try {
+            const size = fstatSync(fd).size;
+            const buffer = Buffer.allocUnsafe(TAIL_BLOCK_BYTES + needle.length - 1);
+            const overlap = Buffer.alloc(needle.length - 1);
+            let overlapLength = 0;
+            let position = size;
+            while (position > 0) {
+                const length = Math.min(TAIL_BLOCK_BYTES, position);
+                position -= length;
+                let offset = 0;
+                while (offset < length) {
+                    const bytesRead = readSync(fd, buffer, offset, length - offset, position + offset);
+                    if (bytesRead === 0)
+                        return undefined;
+                    offset += bytesRead;
+                }
+                overlap.copy(buffer, length, 0, overlapLength);
+                const block = buffer.subarray(0, length + overlapLength);
+                if (block.includes(needle)) {
+                    return undefined;
+                }
+                // Preserve enough bytes to detect a marker
+                // split across two adjacent blocks.
+                overlapLength = Math.min(needle.length - 1, block.length);
+                block.copy(overlap, 0, 0, overlapLength);
+            }
+            return size;
+        }
+        finally {
+            closeSync(fd);
+        }
+    }
+    catch (error) {
+        if (error.code === "ENOENT") {
+            return 0;
+        }
+        return undefined;
+    }
+}
+/**
+ * Reads a bounded tail from a log already checked
+ * for the absence of run markers.
+ */
+function readUnmarkedLogTail(path, tail, cutoffMs, joinedToCurrent = false) {
+    const entries = [];
+    let isLast = !joinedToCurrent;
+    try {
+        for (const raw of readLogLinesBackward(path)) {
+            const line = !isLast && raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+            isLast = false;
+            if (!line)
+                continue;
+            const body = splitBody(line);
+            // A marker may have appeared since the initial scan.
+            if (parseNativeRunMarker(body.text)) {
+                return undefined;
+            }
+            if (cutoffMs !== null && (body.time === null || !(Date.parse(body.time) >= cutoffMs))) {
+                continue;
+            }
+            entries.push({
+                ...body,
+                run: null,
+            });
+            if (entries.length >= tail)
+                break;
+        }
+    }
+    catch {
+        return undefined;
+    }
+    return entries.reverse();
+}
+/**
+ * Fast path for legacy logs containing no run markers.
+ * Undefined delegates to the normal run-aware reader.
+ */
+export function tryReadLegacyLogTail(path, selector, tail, cutoffMs) {
+    const inode = inodeOf(path);
+    const currentSize = unmarkedLogSize(path);
+    if (currentSize === undefined) {
+        return undefined;
+    }
+    const rotatedPath = `${path}.1`;
+    const rotatedSize = selector === undefined ? 0 : unmarkedLogSize(rotatedPath);
+    if (rotatedSize === undefined) {
+        return undefined;
+    }
+    // Legacy logs have no previous or explicitly numbered run.
+    if (selector !== undefined && selector !== "current") {
+        return [];
+    }
+    const current = currentSize === 0 ? [] : readUnmarkedLogTail(path, tail, cutoffMs);
+    if (current === undefined) {
+        return undefined;
+    }
+    if (current.length >= tail || rotatedSize === 0) {
+        return current;
+    }
+    const rotated = readUnmarkedLogTail(rotatedPath, tail - current.length, cutoffMs, currentSize > 0);
+    // As in tryReadNativeRunTail: a rotation between the two reads would return the same lines twice.
+    if (rotated === undefined || inodeOf(rotatedPath) === inode) {
+        return undefined;
+    }
+    return [...rotated, ...current];
 }
 function startIdsIn(text) {
     const ids = [];
