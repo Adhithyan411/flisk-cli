@@ -22,8 +22,8 @@ Flisk has said "no telemetry" in public. Whatever changes that must be asked for
 
 To `https://analytics.flisk.si/cli`, an address of Flisk Analytics. It has been live since December 27, 2026 ([analytics#290](https://github.com/flisk-sh/analytics/pull/290)). The address:
 
-- writes the week and the count as one Analytics Engine record, and nothing else. The address for page views (`/e`) is not used: it also stores the city, the network and a visitor code made from the IP address
-- uses no D1 table and no Durable Object, because their daily limits have run out before
+- writes the week and the count as one Analytics Engine record, adds them to the total of that week, and stores nothing else. The address for page views (`/e`) is not used: it also stores the city, the network and a visitor code made from the IP address
+- keeps only the weekly totals in a D1 table ([analytics#299](https://github.com/flisk-sh/analytics/pull/299)). Its daily limit has run out before, and then the record is still there
 - refuses anything that is not a recent week and a small whole number
 - is described in the privacy page of Flisk Analytics
 
@@ -42,7 +42,7 @@ One Worker request and one record for each person who said yes, each week. A tho
 - `flisk demo` without Docker is not counted. A project of local processes counts when it is started: `flisk up` beside one that already runs does not look at its health.
 - Anyone can send a false number to a public address. The number is good for a direction, not for a claim.
 - Four-week retention cannot be calculated from it, because nothing connects two weeks. `docs/gel.json` asks for retention before this metric becomes the north star. Either that condition changes, or a later decision adds a field and asks again.
-- Analytics Engine keeps records for three months, so the weekly totals have to be saved elsewhere before that.
+- Analytics Engine keeps records for three months. The weekly totals stay, and Flisk's own people see them at `/cli-weeks` on analytics.flisk.si.
 - Every page that said "no telemetry" now says that it is off by default.
 
 ## Not chosen
