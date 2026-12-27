@@ -435,4 +435,29 @@ describe("flisk config verify --json", () => {
     expect(text).toContain("4010");
     expect(text).toContain("services/shop/api/Dockerfile");
   }, 120_000);
+
+  it("does not create .flisk/.project-id when verifying in JSON mode", () => {
+    const projectRoot = createTempProject({ projectJson: verifyProject("verify-no-project-id") });
+    expect(runFlisk(["config", "regenerate", "--json"], { cwd: projectRoot }).status).toBe(0);
+    const projectIdPath = path.join(projectRoot, ".flisk", ".project-id");
+    fs.rmSync(projectIdPath, { force: true });
+    expect(fs.existsSync(projectIdPath)).toBe(false);
+
+    const result = runVerify(projectRoot);
+
+    expect(result.status).toBe(0);
+    const report = parseEnvelope(result.stdout);
+    expect(report).toMatchObject({
+      schemaVersion: 1,
+      data: {
+        valid: true,
+        checkout: {
+          id: expect.stringMatching(/^[0-9a-f]{8}$/),
+          name: expect.stringMatching(/^[a-z0-9-]+$/),
+        },
+      },
+      errors: [],
+    });
+    expect(fs.existsSync(projectIdPath)).toBe(false);
+  }, 120_000);
 });

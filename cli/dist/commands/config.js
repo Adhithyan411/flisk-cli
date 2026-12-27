@@ -219,7 +219,7 @@ export const configCommand = addProjectOption(new Command("config"), "config")
                     sharedPostgresErrors.length === 0 &&
                     prismaOk &&
                     overrideErrors.length === 0),
-                checkout: getCheckoutIdentity(projectRoot),
+                checkout: getCheckoutIdentity(projectRoot, { persist: false }),
                 errors: [
                     ...result.errors,
                     ...sharedPostgresErrors,
