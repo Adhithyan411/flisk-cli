@@ -58,6 +58,20 @@ export function explainConfigFile(projectRoot: string, file: string): ConfigFile
     throw new FliskError(`${file} is outside the project`, ["Pass a file inside the project root"]);
   }
   if (!existsSync(absolute)) {
+    if (isFliskGeneratedPath(rel) && isProjectOutput(rel)) {
+      return {
+        file: rel,
+        ownership: "generated",
+        reason: `Generated from .flisk/${PROJECT_JSON}; this file is currently missing.`,
+        source: `.flisk/${PROJECT_JSON}`,
+        driftOnUp: "none",
+        isEditedNow: false,
+        next: [
+          "Run `flisk config regenerate` to restore this file from project.json.",
+          `Edit .flisk/${PROJECT_JSON} if you want to change what Flisk generates.`,
+        ],
+      };
+    }
     const resource =
       rel === file
         ? discoverResourcesFromRoot(projectRoot).find((item) => item.name === file)
