@@ -17,7 +17,7 @@ import { installServiceDependencies } from "../../utils/one-command.js";
 import { isWindows } from "../../utils/platform.js";
 import { discoverResourcesWithProblems } from "../../utils/services.js";
 import { findAllOnPath, findOnPath, JS_PACKAGE_MANAGERS } from "../../utils/which.js";
-import { commandFailureTail, installFailureSuggestions, localInstallPlan, nextSteps, recoveryMessage, whereToOpen, } from "./recovery.js";
+import { commandFailureTail, installFailureSuggestions, localInstallPlan, multiInstallFailureSuggestions, nextSteps, recoveryMessage, whereToOpen, } from "./recovery.js";
 /** Builds one report from the plan and whatever the run wrote, so both routes share a shape. */
 export function createJsonData(answers, projectDir, steps, resources, next, dryRun) {
     return {
@@ -411,13 +411,26 @@ export async function installServices(projectDir, answers, services) {
             clearInterval(progress);
         }
         const results = plan.flatMap((item) => finished.get(item) ?? []);
-        for (const run of results) {
-            if (run.ok)
-                continue;
-            const tail = commandFailureTail(run.output);
+        const failed = results.filter((run) => !run.ok);
+        if (failed.length === 1) {
+            const only = failed[0];
+            if (!only)
+                return;
+            const tail = commandFailureTail(only.output);
             if (tail)
                 console.log(tail);
-            throw new FliskError(`"${run.label}" did not finish in ${run.service.dir}.`, installFailureSuggestions(run.label, tail, answers.name, run.service.dir));
+            throw new FliskError(`"${only.label}" did not finish in ${only.service.dir}.`, installFailureSuggestions(only.label, tail, answers.name, only.service.dir));
+        }
+        if (failed.length > 1) {
+            const failures = failed.map((run) => {
+                const tail = commandFailureTail(run.output);
+                if (tail) {
+                    console.log(chalk.gray(`--- ${run.service.dir} (${run.label}) ---`));
+                    console.log(tail);
+                }
+                return { label: run.label, output: tail, serviceDir: run.service.dir };
+            });
+            throw new FliskError(`${failed.length} of ${results.length} installs did not finish (${failed.map((run) => run.service.dir).join(", ")}).`, multiInstallFailureSuggestions(failures, answers.name));
         }
         return;
     }

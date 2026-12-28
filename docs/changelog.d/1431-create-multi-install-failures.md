@@ -1,0 +1,1 @@
+- `flisk create --start` reports every failed service's output and retry command when multiple local installs fail (#1431).

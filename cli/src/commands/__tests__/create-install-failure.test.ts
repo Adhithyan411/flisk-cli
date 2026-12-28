@@ -62,7 +62,12 @@ vi.mock("../../utils/which.js", async (importOriginal) => ({
 }));
 
 import { runCommandInProcess } from "../../test-support/run-in-process.js";
-import { commandFailureTail, createCommand, installFailureSuggestions } from "../create.js";
+import {
+  commandFailureTail,
+  createCommand,
+  installFailureSuggestions,
+  multiInstallFailureSuggestions,
+} from "../create.js";
 
 const fliskBin = fileURLToPath(new URL("../../../bin/flisk.js", import.meta.url));
 let projectRoot = "";
@@ -110,6 +115,24 @@ describe("install failure messages", () => {
       "api",
     );
     expect(suggestions.join("\n")).not.toContain("only the install needs a retry");
+  });
+
+  it("includes retry commands for every failed service and Python advice when needed", () => {
+    const suggestions = multiInstallFailureSuggestions(
+      [
+        { label: "npm install", output: "npm error ENOTCACHED", serviceDir: "web" },
+        {
+          label: "pip install -e .[dev]",
+          output: "ERROR: Package 'cpy-api' requires a different Python: 3.11.15 not in '>=3.12'",
+          serviceDir: "api",
+        },
+      ],
+      "cpy",
+    );
+    const joined = suggestions.join("\n");
+    expect(joined).toContain("api/pyproject.toml");
+    expect(joined).toContain("cd cpy/web && npm install");
+    expect(joined).toContain("cd cpy/api && pip install -e .[dev]");
   });
 });
 

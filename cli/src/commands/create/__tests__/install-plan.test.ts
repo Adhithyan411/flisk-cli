@@ -260,6 +260,44 @@ describe("installServices", () => {
     }
   });
 
+  it("reports every failed service output and retry path when multiple local installs fail", async () => {
+    mkdirSync(join(dir, "web"), { recursive: true });
+    mkdirSync(join(dir, "api"), { recursive: true });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      let caught: unknown;
+      try {
+        await installServices(dir, localApp, [
+          {
+            dir: "web",
+            install: `${process.execPath} --eval "console.error('web-boom'); process.exit(3)"`,
+            run: "npm run dev",
+          },
+          {
+            dir: "api",
+            install: `${process.execPath} --eval "console.error('api-boom'); process.exit(4)"`,
+            run: "npm run dev",
+          },
+        ]);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(FliskError);
+      const fliskError = caught as FliskError;
+      expect(fliskError.message).toMatch(/2 of 2 installs did not finish \(web, api\)/);
+      const suggestions = fliskError.suggestions.join("\n");
+      expect(suggestions).toContain(`cd ${localApp.name}/web && `);
+      expect(suggestions).toContain(`cd ${localApp.name}/api && `);
+      const printed = log.mock.calls.map((call) => String(call[0])).join("\n");
+      expect(printed).toContain("web-boom");
+      expect(printed).toContain("api-boom");
+    } finally {
+      write.mockRestore();
+      log.mockRestore();
+    }
+  });
+
   it("keeps a multi-byte character that arrives split across two output chunks", async () => {
     mkdirSync(join(dir, "web"), { recursive: true });
     // "é" is the two bytes C3 A9. Writing them with a pause between sends them as two chunks, so decoding each

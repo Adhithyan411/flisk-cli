@@ -88,11 +88,13 @@ export {
 } from "./create/install-plan.js";
 export {
   commandFailureTail,
+  type FailedLocalInstall,
   firstPort,
   type GeneratedService,
   generatedServices,
   installFailureSuggestions,
   localInstallHint,
+  multiInstallFailureSuggestions,
   nextSteps,
   recoveryMessage,
   whereToOpen,

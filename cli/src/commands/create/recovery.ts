@@ -53,6 +53,21 @@ export function commandFailureTail(output: string, maxLines = 10): string {
   return lines.slice(-maxLines).join("\n");
 }
 
+/** One local service install that failed, with its trimmed error output. */
+export interface FailedLocalInstall {
+  label: string;
+  output: string;
+  serviceDir: string;
+}
+
+function isPythonVersionMismatch(output: string): boolean {
+  return /requires a different python|requires-python/i.test(output);
+}
+
+function retryDirectory(projectName: string, serviceDir: string): string {
+  return serviceDir === "." ? projectName : `${projectName}/${serviceDir}`;
+}
+
 /** Advice that fits what the tool actually said, instead of promising a retry can fix it. */
 export function installFailureSuggestions(
   label: string,
@@ -60,17 +75,59 @@ export function installFailureSuggestions(
   projectName: string,
   serviceDir: string,
 ): string[] {
-  if (/requires a different python|requires-python/i.test(output)) {
+  const dir = retryDirectory(projectName, serviceDir);
+  if (isPythonVersionMismatch(output)) {
     return [
       `This project needs the Python version in ${serviceDir}/pyproject.toml (Python 3.12+ for this template).`,
       "Install Python 3.12 or newer and use its pip, for example: python3.12 -m pip install -e '.[dev]'",
-      `Run it yourself: cd ${projectName}/${serviceDir} && ${label}`,
+      `Run it yourself: cd ${dir} && ${label}`,
     ];
   }
   return [
     "The project is created, but the install failed for the reason shown above.",
-    `Check the tool output above (network, compiler, registry or version), then retry: cd ${projectName}/${serviceDir} && ${label}`,
+    `Check the tool output above (network, compiler, registry or version), then retry: cd ${dir} && ${label}`,
   ];
+}
+
+/**
+ * Recovery suggestions when one or more local service installs fail, listing a retry command
+ * for every failed directory instead of stopping at the first failure.
+ */
+export function multiInstallFailureSuggestions(
+  failures: readonly FailedLocalInstall[],
+  projectName: string,
+): string[] {
+  const first = failures[0];
+  if (!first) return [];
+  if (failures.length === 1) {
+    return installFailureSuggestions(first.label, first.output, projectName, first.serviceDir);
+  }
+
+  const pythonMismatches = failures.filter((failure) => isPythonVersionMismatch(failure.output));
+  const suggestions = [
+    "The project is created, but those installs failed for the reasons shown above.",
+  ];
+  for (const failure of pythonMismatches) {
+    suggestions.push(
+      `This project needs the Python version in ${failure.serviceDir}/pyproject.toml (Python 3.12+ for this template).`,
+    );
+  }
+  if (pythonMismatches.length > 0) {
+    suggestions.push(
+      "Install Python 3.12 or newer and use its pip, for example: python3.12 -m pip install -e '.[dev]'",
+    );
+  }
+  if (pythonMismatches.length < failures.length) {
+    suggestions.push(
+      "Check the tool output above (network, compiler, registry or version), then retry each failed install:",
+    );
+  }
+  for (const failure of failures) {
+    suggestions.push(
+      `Retry ${failure.serviceDir}: cd ${retryDirectory(projectName, failure.serviceDir)} && ${failure.label}`,
+    );
+  }
+  return suggestions;
 }
 
 /** The local services a project actually contains, read from the files the generators wrote. */
