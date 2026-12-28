@@ -73,6 +73,20 @@ describe("MCP argument errors carry the --json envelope", () => {
     expect(runs()).toBe(0);
   });
 
+  it("resource_restart with a string waitSeconds", async () => {
+    const { call, runs } = setup();
+    const result = await call("resource_restart", { resource: "api", waitSeconds: "0" });
+    expectEnvelope(result, "USAGE", "waitSeconds must be a number from 0 to 300");
+    expect(runs()).toBe(0);
+  });
+
+  it("resource_restart with a negative waitSeconds", async () => {
+    const { call, runs } = setup();
+    const result = await call("resource_restart", { resource: "api", waitSeconds: -5 });
+    expectEnvelope(result, "USAGE", "waitSeconds must be a number from 0 to 300");
+    expect(runs()).toBe(0);
+  });
+
   it("config_explain without a file", async () => {
     const { call, runs } = setup();
     const result = await call("config_explain", {});
