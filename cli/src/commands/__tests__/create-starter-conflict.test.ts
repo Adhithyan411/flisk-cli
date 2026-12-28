@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -153,5 +153,72 @@ describe("create starter conflicting flags (issue 4419)", () => {
 
     expect(run.status).toBe(1);
     expect(run.stderr + run.stdout).toContain("--frontend");
+  });
+
+  it("rejects --json combined with --start with a JSON error envelope and writes nothing (#1426)", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "flisk-create-json-start-"));
+    try {
+      const run = runFlisk(
+        [
+          "create",
+          "json-start",
+          "--language",
+          "node",
+          "--frontend",
+          "none",
+          "--json",
+          "--yes",
+          "--start",
+        ],
+        { cwd, timeout: 30_000 },
+      );
+
+      expect(run.status).toBe(1);
+      expect(existsSync(join(cwd, "json-start"))).toBe(false);
+      const envelope = JSON.parse(run.stdout.trim()) as {
+        schemaVersion: number;
+        data: unknown;
+        errors: Array<{ code: string; message: string }>;
+      };
+      expect(envelope.schemaVersion).toBe(1);
+      expect(envelope.data).toBeNull();
+      expect(envelope.errors[0]?.message).toContain("--json");
+      expect(envelope.errors[0]?.message).toContain("--start");
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("still allows --json with --start under --dry-run", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "flisk-create-json-start-dry-"));
+    try {
+      const run = runFlisk(
+        [
+          "create",
+          "json-start",
+          "--language",
+          "node",
+          "--frontend",
+          "none",
+          "--json",
+          "--dry-run",
+          "--yes",
+          "--start",
+        ],
+        { cwd, timeout: 30_000 },
+      );
+
+      expect(run.status, run.stderr).toBe(0);
+      const envelope = JSON.parse(run.stdout.trim()) as {
+        schemaVersion: number;
+        data: { dryRun: boolean } | null;
+        errors: unknown[];
+      };
+      expect(envelope.schemaVersion).toBe(1);
+      expect(envelope.data?.dryRun).toBe(true);
+      expect(envelope.errors).toEqual([]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 });

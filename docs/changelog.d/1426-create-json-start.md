@@ -1,0 +1,1 @@
+- `flisk create --json --start` now fails fast with a JSON error envelope instead of blocking in foreground `flisk up` (#1426).
