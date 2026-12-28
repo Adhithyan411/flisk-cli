@@ -39,6 +39,7 @@ import {
   multiInstallFailureSuggestions,
   nextSteps,
   recoveryMessage,
+  shellWord,
   whereToOpen,
 } from "./recovery.js";
 
@@ -487,7 +488,12 @@ export async function installServices(
       const wanted = words[0] ?? "npm";
       const program =
         wanted === "npm" && !findOnPath("npm") ? (defaultInstall.split(" ")[0] ?? "npm") : wanted;
-      return { service, words, program, label: [program, ...words.slice(1)].join(" ") };
+      return {
+        service,
+        words,
+        program,
+        label: [program, ...words.slice(1)].map(shellWord).join(" "),
+      };
     });
     const running = new Set<string>();
     const install = async ({ service, words, program, label }: (typeof plan)[number]) => {
@@ -530,10 +536,8 @@ export async function installServices(
     if (failed.length > 1) {
       const failures = failed.map((run) => {
         const tail = commandFailureTail(run.output);
-        if (tail) {
-          console.log(chalk.gray(`--- ${run.service.dir} (${run.label}) ---`));
-          console.log(tail);
-        }
+        console.log(chalk.gray(`--- ${run.service.dir} (${run.label}) ---`));
+        console.log(tail || "(no output)");
         return { label: run.label, output: tail, serviceDir: run.service.dir };
       });
       throw new FliskError(

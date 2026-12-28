@@ -97,6 +97,7 @@ export {
   multiInstallFailureSuggestions,
   nextSteps,
   recoveryMessage,
+  shellWord,
   whereToOpen,
 } from "./create/recovery.js";
 export { confirmCreate, reviewLines } from "./create/review.js";

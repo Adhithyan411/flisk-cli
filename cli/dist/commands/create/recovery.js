@@ -38,9 +38,13 @@ function isPythonVersionMismatch(output) {
 function retryDirectory(projectName, serviceDir) {
     return serviceDir === "." ? projectName : `${projectName}/${serviceDir}`;
 }
+/** Quotes a shell argument when it contains characters outside safe bare words. */
+export function shellWord(word) {
+    return /^[A-Za-z0-9_/.,:=+-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
+}
 /** Advice that fits what the tool actually said, instead of promising a retry can fix it. */
 export function installFailureSuggestions(label, output, projectName, serviceDir) {
-    const dir = retryDirectory(projectName, serviceDir);
+    const dir = shellWord(retryDirectory(projectName, serviceDir));
     if (isPythonVersionMismatch(output)) {
         return [
             `This project needs the Python version in ${serviceDir}/pyproject.toml (Python 3.12+ for this template).`,
@@ -78,7 +82,8 @@ export function multiInstallFailureSuggestions(failures, projectName) {
         suggestions.push("Check the tool output above (network, compiler, registry or version), then retry each failed install:");
     }
     for (const failure of failures) {
-        suggestions.push(`Retry ${failure.serviceDir}: cd ${retryDirectory(projectName, failure.serviceDir)} && ${failure.label}`);
+        const dir = shellWord(retryDirectory(projectName, failure.serviceDir));
+        suggestions.push(`Retry ${failure.serviceDir}: (cd ${dir} && ${failure.label})`);
     }
     return suggestions;
 }

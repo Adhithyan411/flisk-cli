@@ -67,6 +67,7 @@ import {
   createCommand,
   installFailureSuggestions,
   multiInstallFailureSuggestions,
+  shellWord,
 } from "../create.js";
 
 const fliskBin = fileURLToPath(new URL("../../../bin/flisk.js", import.meta.url));
@@ -122,7 +123,7 @@ describe("install failure messages", () => {
       [
         { label: "npm install", output: "npm error ENOTCACHED", serviceDir: "web" },
         {
-          label: "pip install -e .[dev]",
+          label: `pip install -e ${shellWord(".[dev]")}`,
           output: "ERROR: Package 'cpy-api' requires a different Python: 3.11.15 not in '>=3.12'",
           serviceDir: "api",
         },
@@ -131,8 +132,8 @@ describe("install failure messages", () => {
     );
     const joined = suggestions.join("\n");
     expect(joined).toContain("api/pyproject.toml");
-    expect(joined).toContain("cd cpy/web && npm install");
-    expect(joined).toContain("cd cpy/api && pip install -e .[dev]");
+    expect(joined).toContain("(cd cpy/web && npm install)");
+    expect(joined).toContain("(cd cpy/api && pip install -e '.[dev]')");
   });
 });
 

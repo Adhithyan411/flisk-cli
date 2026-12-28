@@ -34,7 +34,7 @@ import { confirmCreate } from "./create/review.js";
 // Re-exported so every import that reached the single create.ts file still works unchanged.
 export { collectAnswers, installHelp, isInteractive, } from "./create/answers.js";
 export { assertFolderIsFree, claimFolder, createdResources, createJsonData, dryRunResult, installServices, renderStep, resolveStartIntent, runPlanSteps, splitCommand, startBlockers, startProject, writeProjectReadme, } from "./create/install-plan.js";
-export { commandFailureTail, firstPort, generatedServices, installFailureSuggestions, localInstallHint, multiInstallFailureSuggestions, nextSteps, recoveryMessage, whereToOpen, } from "./create/recovery.js";
+export { commandFailureTail, firstPort, generatedServices, installFailureSuggestions, localInstallHint, multiInstallFailureSuggestions, nextSteps, recoveryMessage, shellWord, whereToOpen, } from "./create/recovery.js";
 export { confirmCreate, reviewLines } from "./create/review.js";
 export const createCommand = routeUsageErrorsToJson(addYesOption(new Command("create")))
     .description("Pick what you are building with a few key presses and get a project that runs")
