@@ -1601,6 +1601,7 @@ function createUnifiedDiff(
 // discovery shadow of service.json that the Tilt extension writes for every manifest. A service whose folder holds only
 // these (a `database` resource) has no generated outputs to verify.
 const UNSNAPSHOTTED_ENTRIES = new Set([".flisk-contract", "service.yaml"]);
+const CONTRACT_METADATA_FILES = new Set(["service.json.source"]);
 
 // `<Dockerfile>.prebuild` and its `.dockerignore` are copies the image-build step writes next to the Dockerfile while Tilt
 // runs (a deferred or parallel image build). They derive from the Dockerfile, which is snapshotted, so they have none.
@@ -1657,21 +1658,37 @@ function verifyGeneratedDirectory(
 ): { errors: string[]; handEdited: string[]; drifts: GeneratedFileDrift[] } {
   if (!fs.existsSync(generatedDir)) return { errors: [], handEdited: [], drifts: [] };
 
-  const generatedFiles: Array<{ fullPath: string; relativeFile: string }> = [];
-  const collect = (directory: string, relativeDir = ""): void => {
+  const collect = (
+    directory: string,
+    skipTopLevel: ReadonlySet<string>,
+    out: Array<{ fullPath: string; relativeFile: string }> = [],
+    relativeDir = "",
+  ): Array<{ fullPath: string; relativeFile: string }> => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-      if (relativeDir === "" && UNSNAPSHOTTED_ENTRIES.has(entry.name)) continue;
+      if (relativeDir === "" && skipTopLevel.has(entry.name)) continue;
       if (isImageBuildCopy(entry.name)) continue;
       const relativeFile = path.join(relativeDir, entry.name);
       const fullPath = path.join(directory, entry.name);
-      if (entry.isDirectory()) collect(fullPath, relativeFile);
-      else if (entry.isFile()) generatedFiles.push({ fullPath, relativeFile });
+      if (entry.isDirectory()) collect(fullPath, skipTopLevel, out, relativeFile);
+      else if (entry.isFile()) out.push({ fullPath, relativeFile });
+    }
+    return out;
+  };
+  const generatedFiles = collect(generatedDir, UNSNAPSHOTTED_ENTRIES);
+  const contractDir = path.join(generatedDir, ".flisk-contract");
+  const isDirectory = (target: string): boolean => {
+    try {
+      return fs.statSync(target).isDirectory();
+    } catch {
+      return false;
     }
   };
-  collect(generatedDir);
-  if (generatedFiles.length === 0) return { errors: [], handEdited: [], drifts: [] };
-
-  const contractDir = path.join(generatedDir, ".flisk-contract");
+  const snapshotFiles = isDirectory(contractDir)
+    ? collect(contractDir, CONTRACT_METADATA_FILES)
+    : [];
+  if (generatedFiles.length === 0 && snapshotFiles.length === 0) {
+    return { errors: [], handEdited: [], drifts: [] };
+  }
   const errors: string[] = [];
   const handEdited: string[] = [];
   const drifts: GeneratedFileDrift[] = [];
@@ -1706,6 +1723,18 @@ function verifyGeneratedDirectory(
         `${display}: generated file differs from its Flisk snapshot (run flisk up to regenerate)`,
       );
     }
+  }
+  for (const snapshot of snapshotFiles) {
+    const generatedPath = path.join(generatedDir, snapshot.relativeFile);
+    let isPresentFile = false;
+    try {
+      isPresentFile = fs.statSync(generatedPath).isFile();
+    } catch {
+      isPresentFile = false;
+    }
+    if (isPresentFile) continue;
+    const display = path.relative(projectRoot, generatedPath).split(path.sep).join("/");
+    errors.push(`${display}: generated file is missing (run flisk up to regenerate)`);
   }
   return { errors, handEdited, drifts };
 }
