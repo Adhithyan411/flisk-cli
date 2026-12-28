@@ -70,6 +70,16 @@ export declare function asksToStart(answers: CreateAnswers): boolean;
 export declare function describeRequirements(answers: CreateAnswers, onPath?: (program: string) => boolean): string;
 /** The programs a local project needs that are not on this machine. */
 export declare function missingPrograms(answers: CreateAnswers, onPath?: (program: string) => boolean): string[];
+/** Whether the local project needs Node.js on PATH to install or run. */
+export declare function requiresNodeRuntime(answers: CreateAnswers, onPath?: (program: string) => boolean): boolean;
+/**
+ * Returns the detected Node.js version when the chosen stack needs Node on PATH and that binary
+ * is below Flisk's supported minimum; otherwise returns undefined.
+ */
+export declare function unsupportedNodeVersion(answers: CreateAnswers, options?: {
+    onPath?: (program: string) => string | null;
+    readNodeVersion?: (nodePath: string) => string | undefined;
+}): string | undefined;
 /** The parts the plan creates, for the review. */
 export declare function describeParts(answers: CreateAnswers, steps: CreateStep[]): string;
 /** The answers, one line each, skipping what was not chosen. */

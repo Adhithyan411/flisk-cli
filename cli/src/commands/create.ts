@@ -27,11 +27,13 @@ import {
   isValidProjectName,
   missingPrograms,
   projectNameError,
+  unsupportedNodeVersion,
 } from "../utils/create-plan.js";
 import { projectConfigEnablesVerdaccio } from "../utils/doctor/process.js";
 import { regenerateEnvFile } from "../utils/env-validator.js";
 import { FliskError, runCommand } from "../utils/errors.js";
 import { runJsonCommand } from "../utils/json-command.js";
+import { NODE_FLOOR_LABEL } from "../utils/node-floor.js";
 import { findProjectRoot } from "../utils/paths.js";
 import { findOnPath } from "../utils/which.js";
 import {
@@ -230,6 +232,17 @@ async function runCreate(
       `Cannot create ${answers.name} yet: ${missingLocalPrograms.join(", ")} ${missingLocalPrograms.length === 1 ? "is" : "are"} not installed. Nothing was written.`,
       [
         ...installHelp(missingLocalPrograms).map((line) => line.trim()),
+        `Then run flisk create ${answers.name} again.`,
+      ],
+    );
+  }
+
+  const oldNodeVersion = unsupportedNodeVersion(answers);
+  if (oldNodeVersion) {
+    throw new FliskError(
+      `Cannot create ${answers.name} yet: Node.js ${oldNodeVersion} is too old (Node.js ${NODE_FLOOR_LABEL}+ is required). Nothing was written.`,
+      [
+        `Install Node.js ${NODE_FLOOR_LABEL}+: https://nodejs.org`,
         `Then run flisk create ${answers.name} again.`,
       ],
     );

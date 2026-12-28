@@ -19,11 +19,12 @@ import { PromptCancelled } from "../utils/arrow-prompt.js";
 import { projectNeedsDatabaseKeys } from "../utils/capabilities.js";
 import { cliInvocation } from "../utils/cli-invocation.js";
 import { addYesOption, routeUsageErrorsToJson } from "../utils/command-helpers.js";
-import { buildCreatePlan, isValidProjectName, missingPrograms, projectNameError, } from "../utils/create-plan.js";
+import { buildCreatePlan, isValidProjectName, missingPrograms, projectNameError, unsupportedNodeVersion, } from "../utils/create-plan.js";
 import { projectConfigEnablesVerdaccio } from "../utils/doctor/process.js";
 import { regenerateEnvFile } from "../utils/env-validator.js";
 import { FliskError, runCommand } from "../utils/errors.js";
 import { runJsonCommand } from "../utils/json-command.js";
+import { NODE_FLOOR_LABEL } from "../utils/node-floor.js";
 import { findProjectRoot } from "../utils/paths.js";
 import { findOnPath } from "../utils/which.js";
 import { collectAnswers, installHelp, isInteractive, } from "./create/answers.js";
@@ -127,6 +128,13 @@ async function runCreate(nameArg, options) {
         !(await offerBunInstall(missingLocalPrograms, interactive))) {
         throw new FliskError(`Cannot create ${answers.name} yet: ${missingLocalPrograms.join(", ")} ${missingLocalPrograms.length === 1 ? "is" : "are"} not installed. Nothing was written.`, [
             ...installHelp(missingLocalPrograms).map((line) => line.trim()),
+            `Then run flisk create ${answers.name} again.`,
+        ]);
+    }
+    const oldNodeVersion = unsupportedNodeVersion(answers);
+    if (oldNodeVersion) {
+        throw new FliskError(`Cannot create ${answers.name} yet: Node.js ${oldNodeVersion} is too old (Node.js ${NODE_FLOOR_LABEL}+ is required). Nothing was written.`, [
+            `Install Node.js ${NODE_FLOOR_LABEL}+: https://nodejs.org`,
             `Then run flisk create ${answers.name} again.`,
         ]);
     }

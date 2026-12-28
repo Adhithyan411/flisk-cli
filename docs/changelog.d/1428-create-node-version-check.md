@@ -1,0 +1,1 @@
+- `flisk create` refuses unsupported Node.js versions below 20.9 when Node is required by the chosen stack (#1428).
