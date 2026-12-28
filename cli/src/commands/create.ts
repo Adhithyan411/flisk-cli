@@ -166,6 +166,16 @@ async function runCreate(
   nameArg: string | undefined,
   options: CreateOptions,
 ): Promise<JsonCommandResult> {
+  if (options.json && options.start && !options.dryRun) {
+    throw new FliskError(
+      "--json cannot be combined with --start: starting the app runs in the foreground and blocks JSON output.",
+      [
+        "Drop --start to create the project and get the JSON envelope, then run `flisk up` separately.",
+        "Or drop --json if you want `flisk create --start` to stream logs in the terminal.",
+      ],
+    );
+  }
+
   // `create` makes a new root; unlike the other commands it must not walk up into an enclosing project.
   // Without this, `project --yes` writes .flisk there while the README lands in the requested folder (#5426).
   const enclosingProject = findProjectRoot();
