@@ -295,7 +295,7 @@ describe("tool list", () => {
     expect(restart.inputSchema).toMatchObject({
       properties: { waitSeconds: { type: "number", minimum: 0, maximum: 300 } },
     });
-    for (const waitSeconds of [-5, "0", null, NaN, Infinity, -Infinity]) {
+    for (const waitSeconds of [-5, "0", 301, null, NaN, Infinity, -Infinity]) {
       await expect(restart.handler({ resource: "api", waitSeconds })).rejects.toThrow(
         "waitSeconds",
       );
@@ -304,11 +304,9 @@ describe("tool list", () => {
     await restart.handler({ resource: "api" });
     await restart.handler({ resource: "api", waitSeconds: 0 });
     await restart.handler({ resource: "api", waitSeconds: 300 });
-    await restart.handler({ resource: "api", waitSeconds: 301 });
     expect(seen.map((args) => args[args.length - 1])).toEqual([
       "--wait=60",
       "--wait=0",
-      "--wait=300",
       "--wait=300",
     ]);
   });
