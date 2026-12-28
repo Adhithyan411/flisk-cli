@@ -11,13 +11,16 @@
  *  - **docker**: containers behind one gateway, for databases, queues and the rest of Flisk's infrastructure.
  */
 
+import { execFileSync } from "node:child_process";
 import { DEFAULT_BACKEND_LANGUAGE } from "../backend-languages/registry.js";
 import { DATABASE_FRAMEWORK, DATABASE_RESOURCE_TYPE } from "../types/index.js";
 import { DEFAULT_STACK_NAME } from "./constants.js";
 import { extraCatalog, localRequirements, starterCatalog } from "./create-catalog.js";
+import { nodeTooOld } from "./node-floor.js";
 import { starterNeeds } from "./project-templates.js";
 import { trimChars, trimEndChars } from "./trim-chars.js";
 import { WINDOWS_RESERVED } from "./validation.js";
+import { findOnPath } from "./which.js";
 
 export type CreateRuntime = "local" | "docker";
 export const CREATE_RUNTIMES: readonly CreateRuntime[] = ["local", "docker"];
@@ -254,6 +257,54 @@ export function missingPrograms(
     { frontend: answers.frontend, language: answers.backend?.language },
     onPath,
   ).filter((program) => !onPath(program));
+}
+
+/** Whether the local project needs Node.js on PATH to install or run. */
+export function requiresNodeRuntime(
+  answers: CreateAnswers,
+  onPath: (program: string) => boolean = () => true,
+): boolean {
+  if (answers.starter || answers.runtime === "docker") return false;
+  if (answers.backend?.language === "node") return true;
+  const programs = localRequirements(
+    { frontend: answers.frontend, language: answers.backend?.language },
+    onPath,
+  );
+  return programs.includes("node") || programs.includes("npm");
+}
+
+function readNodeVersionAt(nodePath: string): string | undefined {
+  try {
+    return execFileSync(nodePath, ["-v"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 3000,
+    }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Returns the detected Node.js version when the chosen stack needs Node on PATH and that binary
+ * is below Flisk's supported minimum; otherwise returns undefined.
+ */
+export function unsupportedNodeVersion(
+  answers: CreateAnswers,
+  options: {
+    onPath?: (program: string) => string | null;
+    readNodeVersion?: (nodePath: string) => string | undefined;
+  } = {},
+): string | undefined {
+  const lookup = options.onPath ?? findOnPath;
+  if (!requiresNodeRuntime(answers, (program) => lookup(program) !== null)) return undefined;
+  const nodePath = lookup("node");
+  if (!nodePath) return undefined;
+  const raw = (options.readNodeVersion ?? readNodeVersionAt)(nodePath);
+  if (!raw) return undefined;
+  const version = raw.trim().replace(/^v/i, "");
+  if (!/^\d+\.\d+/.test(version)) return undefined;
+  return nodeTooOld(version) ? version : undefined;
 }
 
 /** The parts the plan creates, for the review. */

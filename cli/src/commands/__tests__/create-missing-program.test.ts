@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const machine = vi.hoisted(() => ({
   missing: new Set<string>(),
+  nodeVersion: undefined as string | undefined,
   steps: [] as string[][],
 }));
 
@@ -17,6 +18,12 @@ vi.mock("node:child_process", async (importOriginal) => {
   const { join: joinPath } = await import("node:path");
   return {
     ...actual,
+    execFileSync: ((command: string, args?: readonly string[], options?: unknown) => {
+      if (machine.nodeVersion !== undefined && command.endsWith("/node") && args?.[0] === "-v") {
+        return `${machine.nodeVersion}\n`;
+      }
+      return actual.execFileSync(command, args as string[], options as never);
+    }) as typeof actual.execFileSync,
     // The generator steps are not under test: record them and leave the service file create reads back.
     spawnSync: ((command: string, args: readonly string[] | unknown, options: unknown) => {
       const words = Array.isArray(args) ? args.map(String) : [];
@@ -43,6 +50,7 @@ vi.mock("../../utils/which.js", async (importOriginal) => ({
 
 import { runCommandInProcess } from "../../test-support/run-in-process.js";
 import { starterCatalog } from "../../utils/create-catalog.js";
+import { unsupportedNodeVersion } from "../../utils/create-plan.js";
 import { createCommand } from "../create.js";
 
 const fliskBin = fileURLToPath(new URL("../../../bin/flisk.js", import.meta.url));
@@ -54,6 +62,7 @@ beforeEach(() => {
   argv1Before = process.argv[1];
   process.argv[1] = fliskBin;
   machine.missing = new Set();
+  machine.nodeVersion = undefined;
   machine.steps = [];
   // Commander keeps option values between in-process calls; reset the ones these cases vary.
   for (const key of ["starter", "runtime", "frontend", "backend", "language", "extras"]) {
@@ -124,5 +133,64 @@ describe("flisk create when a required local program is missing (#1114)", () => 
 
     expect(existsSync(join(parentDir, "my-app"))).toBe(true);
     expect(machine.steps.length).toBeGreaterThan(0);
+  });
+
+  it("refuses before writing anything when node on PATH is below 20.9 (#1428)", async () => {
+    machine.nodeVersion = "v16.20.2";
+
+    const text = await runCreate(["my-app", "--language", "node", "--frontend", "react", "--yes"]);
+
+    expect(existsSync(join(parentDir, "my-app"))).toBe(false);
+    expect(machine.steps).toEqual([]);
+    expect(text).toContain("Node.js 16.20.2 is too old");
+    expect(text).toContain("20.9+");
+    expect(text).toContain("Nothing was written");
+  });
+
+  it("allows non-Node local stacks when node on PATH is below 20.9", async () => {
+    machine.nodeVersion = "v16.20.2";
+
+    const text = await runCreate(["my-app", "--language", "python", "--frontend", "none", "--yes"]);
+
+    expect(existsSync(join(parentDir, "my-app"))).toBe(true);
+    expect(machine.steps.length).toBeGreaterThan(0);
+    expect(text).toContain("Created my-app");
+  });
+
+  it("checks Node versions cleanly across supported and unsupported boundaries", () => {
+    const nodeApp = {
+      name: "my-app",
+      runtime: "local" as const,
+      frontend: "react",
+      backend: { language: "node" },
+      extras: [],
+    };
+    expect(
+      unsupportedNodeVersion(nodeApp, {
+        onPath: (program) => `/fake/${program}`,
+        readNodeVersion: () => "v16.20.2",
+      }),
+    ).toBe("16.20.2");
+    expect(
+      unsupportedNodeVersion(nodeApp, {
+        onPath: (program) => `/fake/${program}`,
+        readNodeVersion: () => "v20.9.0",
+      }),
+    ).toBeUndefined();
+    expect(
+      unsupportedNodeVersion(nodeApp, {
+        onPath: (program) => `/fake/${program}`,
+        readNodeVersion: () => "v24.19.0",
+      }),
+    ).toBeUndefined();
+    expect(
+      unsupportedNodeVersion(
+        { ...nodeApp, runtime: "docker" },
+        {
+          onPath: (program) => `/fake/${program}`,
+          readNodeVersion: () => "v16.20.2",
+        },
+      ),
+    ).toBeUndefined();
   });
 });
