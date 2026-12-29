@@ -72,9 +72,35 @@ describe("config verify summary before diffs (#4205)", () => {
     expect(result.diffs.filter((item) => item.diff !== undefined)).toHaveLength(2);
     expect(entry?.state).toBe("different");
     expect(entry?.linesRemoved).toBe(301);
+    expect(entry?.diff).toContain(`@@ -1,${entry?.linesRemoved} +1,${entry?.linesAdded} @@`);
     expect(entry?.truncated).toBe(true);
     expect(entry?.diff).toContain(`truncated after ${VERIFY_DIFF_LINE_LIMIT} diff lines`);
     expect(entry?.diff?.split("\n").length).toBeLessThanOrEqual(VERIFY_DIFF_LINE_LIMIT + 4);
+  });
+
+  it("reports changed line counts instead of whole file totals when trailing lines are added (#1448)", () => {
+    const root = driftedProject();
+    const specPath = path.join(root, ".flisk", ".flisk-out", "spec.master");
+    // Generate a clean spec.master first, then append two lines.
+    const clean = verifyMasterConfigs(root).diffs.find((item) => item.file.endsWith("spec.master"));
+    expect(clean?.state).toBe("different");
+    // Replace spec.master with its expected content by reading the generated template output.
+    const withFullDiff = verifyMasterConfigs(root, { diffFiles: ["spec.master"] });
+    const expectedSpec = withFullDiff.diffs
+      .find((item) => item.file.endsWith("spec.master"))
+      ?.diff?.split("\n")
+      .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
+      .map((line) => line.slice(1))
+      .join("\n");
+    fs.writeFileSync(specPath, `${expectedSpec}\n\n# drift\n`);
+
+    const result = verifyMasterConfigs(root, { diffFiles: ["spec.master"] });
+    const entry = result.diffs.find((item) => item.file.endsWith("spec.master"));
+
+    expect(entry?.state).toBe("different");
+    expect(entry?.linesAdded).toBe(0);
+    expect(entry?.linesRemoved).toBe(2);
+    expect(entry?.diff).toContain("-\n-# drift");
   });
 
   it("warns when a requested diff file is not part of the report", () => {
@@ -105,6 +131,8 @@ describe("config verify summary before diffs (#4205)", () => {
     );
 
     expect(entry?.truncated).toBeUndefined();
+    expect(entry?.linesAdded).toBe(1);
+    expect(entry?.linesRemoved).toBe(1);
     expect(entry?.diff).toContain("-line-250-edited");
     expect(entry?.diff).toContain("+line-250");
     expect(entry?.diff).not.toContain("-line-0");
