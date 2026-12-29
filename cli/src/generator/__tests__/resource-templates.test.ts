@@ -231,9 +231,10 @@ describe("resource scaffold templates", () => {
       it.each([
         ["WORKER_MAX_RETRIES", "3x", "maxRetries", 3],
         ["WORKER_MAX_RETRIES", "-1", "maxRetries", 3],
+        ["WORKER_MAX_RETRIES", "   ", "maxRetries", 3],
         ["WORKER_BATCH_SIZE", "ten", "batchSize", 10],
         ["WORKER_BATCH_SIZE", "0", "batchSize", 10],
-      ] as const)("ignores %s=%s", (name, value, key, fallback) => {
+      ] as const)('ignores %s="%s"', (name, value, key, fallback) => {
         const { config, warnings } = readConfig({ [name]: value });
 
         expect(config[key]).toBe(fallback);

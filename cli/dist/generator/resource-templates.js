@@ -64,7 +64,7 @@ function wholeNumberSetting(name: string, fallback: number, min = 1): number {
   const raw = process.env[name];
   if (!raw) return fallback;
   const value = Number(raw);
-  if (Number.isInteger(value) && value >= min && value <= MAX_SETTING) return value;
+  if (raw.trim() && Number.isInteger(value) && value >= min && value <= MAX_SETTING) return value;
   console.warn(\`[Worker] Ignoring \${name}="\${raw}": use a whole number from \${min} to \${MAX_SETTING}. Using \${fallback}.\`);
   return fallback;
 }
