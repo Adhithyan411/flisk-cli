@@ -1,0 +1,1 @@
+- Styled invalid-choice argument errors (such as `flisk telemetry status`) with the standard `❌` layout, plain-language choice hints, and JSON `USAGE` messages without raw parser wording.

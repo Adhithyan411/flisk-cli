@@ -184,4 +184,29 @@ describe("usage errors without --json (#4246, #469)", () => {
     expect(result.stdout).toContain("Usage: flisk config");
     expect(result.stdout).not.toContain('"schemaVersion"');
   });
+
+  it("an invalid choice on telemetry uses the styled layout and suggests checking status (#1504)", () => {
+    const result = runFlisk(["telemetry", "status"], { cwd: process.cwd() });
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("❌ Unknown value 'status' for state. Use on or off.");
+    expect(result.stderr).toContain("In flisk telemetry");
+    expect(result.stderr).toContain("💡 Suggestions:");
+    expect(result.stderr).toContain("Run `flisk telemetry` to see whether it is on.");
+    expect(result.stderr).toContain("Run `flisk telemetry --help`.");
+    expect(result.stderr).not.toContain("command-argument");
+  });
+
+  it("an invalid choice on telemetry with --json returns USAGE without raw parser wording (#1504)", () => {
+    const { status, stderr, error } = usageError(["telemetry", "nope", "--json"]);
+    expect(status).toBe(2);
+    expect(stderr.trim()).toBe("Unknown value 'nope' for state. Use on or off.");
+    expect(error.code).toBe("USAGE");
+    expect(error.message).toBe("Unknown value 'nope' for state. Use on or off.");
+    expect(error.message).not.toContain("command-argument");
+    expect(error.suggestions).toEqual([
+      "Run `flisk telemetry` to see whether it is on.",
+      "Run `flisk telemetry --help`.",
+    ]);
+  });
 });
