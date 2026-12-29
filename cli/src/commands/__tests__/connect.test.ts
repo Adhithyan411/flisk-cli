@@ -167,6 +167,28 @@ describe("flisk connect: Claude Code", () => {
   });
 });
 
+describe("flisk connect: UTF-8 BOM in an existing JSON config", () => {
+  it.each([
+    ["claude", ".mcp.json"],
+    ["cursor", ".cursor/mcp.json"],
+    ["gemini", ".gemini/settings.json"],
+  ] as const)("ignores a leading BOM and merges the %s config", (host, configPath) => {
+    const project = tempDir(`flisk-connect-bom-${host}-`);
+    const file = path.join(project, configPath);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const other = { command: "npx", args: ["-y", "@example/other-mcp"] };
+    fs.writeFileSync(file, `\uFEFF${JSON.stringify({ mcpServers: { other }, extra: true })}\n`);
+
+    const result = connect(host, project, tempDir("flisk-connect-home-"));
+
+    const saved = readJson(file);
+    expect(saved.extra).toBe(true);
+    expect(saved.mcpServers.other).toEqual(other);
+    expect(saved.mcpServers.flisk).toBeDefined();
+    expect(result.changes[0]).toMatchObject({ kind: "mcp", action: "update" });
+  });
+});
+
 describe("flisk connect: Cursor", () => {
   it("writes .cursor/mcp.json pinned to the workspace folder and skills to .agents/skills", () => {
     const project = tempDir("flisk-connect-cursor-");

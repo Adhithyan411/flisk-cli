@@ -36,6 +36,24 @@ import { buildLogsArgs } from "../tools/families/logs.js";
 import { buildWaitArgs } from "../tools/families/wait.js";
 import { createFliskTools, TOOL_ARG_SPECS } from "../tools.js";
 
+describe("number arguments with bounds", () => {
+  it("publishes waitSeconds bounds in the resource_restart schema", () => {
+    const schema = TOOL_ARG_SPECS.resource_restart.inputSchema();
+    expect(schema.properties).toMatchObject({
+      waitSeconds: { type: "number", minimum: 0, maximum: 300 },
+    });
+  });
+
+  it.each([["0"], [-5], [301], [Number.NaN]])(
+    "refuses resource_restart waitSeconds %p before building argv",
+    (waitSeconds) => {
+      expect(() => TOOL_ARG_SPECS.resource_restart.build({ resource: "api", waitSeconds })).toThrow(
+        "waitSeconds must be a number from 0 to 300",
+      );
+    },
+  );
+});
+
 describe("parseOptionFlags", () => {
   it.each([
     [

@@ -15,6 +15,7 @@ import {
   resolveRestartSequenceCliTimeoutMs,
 } from "../../../utils/container-restart.js";
 import { FliskError } from "../../../utils/errors.js";
+import { JsonCommandError } from "../../../utils/json-command.js";
 import { findProjectRoot } from "../../../utils/paths.js";
 import { isLocalScaffoldType, LOCAL_SCAFFOLD_TYPE_LIST } from "../../../utils/resource-local.js";
 import {
@@ -121,8 +122,13 @@ export const resourceRestartArgs = argSpec(
       as: "number",
       default: 60,
       schema: { minimum: 0, maximum: 300 },
+      min: 0,
+      max: 300,
+      suggestions: [
+        "Pass waitSeconds as a number such as 0 or 60, or omit it for the default (60)",
+      ],
       description:
-        "Local-process stacks: how long to wait for the service to be ready again (default 60, max 300; 0 returns once the restart has begun)",
+        "Local-process stacks: how long to wait for the service to be ready again (default 60, 0 to 300; 0 returns once the restart has begun)",
     }),
     option("--rebuild", {
       description: "Rebuild the image and recreate the container through Tilt",
@@ -130,7 +136,7 @@ export const resourceRestartArgs = argSpec(
   ],
 );
 
-/** `flisk restart <resource> --json`; the waitSeconds bound is clamped where the handler runs it. */
+/** `flisk restart <resource> --json`; waitSeconds is checked by the argument table and the handler. */
 export function buildResourceRestartArgs(args: Record<string, unknown>): string[] {
   return resourceRestartArgs.build(args);
 }
@@ -159,14 +165,21 @@ function restartCliTimeoutMs(
   }
 }
 
-function restartWaitSeconds(value: unknown): number {
+/**
+ * The seconds `resource_restart` waits: the default (60) when omitted, and refused unless it is a
+ * number from 0 to 300, so a string or a negative never restarts the service.
+ */
+export function restartWaitSeconds(value: unknown): number {
   if (value === undefined) return 60;
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    throw new FliskError("waitSeconds must be a non-negative finite number", [
-      "Pass waitSeconds as a number such as 60, or omit it for the default (60)",
-    ]);
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 300) {
+    throw new JsonCommandError(
+      "USAGE",
+      "waitSeconds must be a number from 0 to 300",
+      ["Pass waitSeconds as a number such as 0 or 60, or omit it for the default (60)"],
+      2,
+    );
   }
-  return Math.min(value, 300);
+  return value;
 }
 
 /** The `resource_restart` row's handler: a `flisk restart` whose CLI timeout follows the resource's stop grace period. */

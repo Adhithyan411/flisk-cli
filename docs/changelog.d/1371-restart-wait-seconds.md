@@ -1,0 +1,1 @@
+- `resource_restart` refuses an invalid `waitSeconds` (non-number, negative, or above 300) with a usage error instead of clamping or defaulting it, and its published schema states the 0 to 300 range (#1371).

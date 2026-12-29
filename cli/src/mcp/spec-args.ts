@@ -127,7 +127,7 @@ export function parseOptionFlags(flags: string): SpecOptionFlags {
  *   path      a non-empty path that does not start with "-"
  *   port      an integer from 1 to 65535
  *   int       an integer within `min`/`max` when set
- *   number    a number; a non-number falls back to `default`
+ *   number    a finite number within `min`/`max` when set; refused when it is not a number
  *   duration  a duration string such as 30s, 5m or 1h
  *   cursor    a non-negative integer cursor, as a string or number
  *   choice    one of `choices` (or the spec element's own argChoices)
@@ -177,7 +177,7 @@ export interface ArgFields {
   when?: boolean;
   /** The value used when the argument is omitted (boolean flags: also the flag's fallback). */
   default?: unknown;
-  /** "int" bounds; they also land in the schema as minimum/maximum. */
+  /** "int" and "number" bounds; they also land in the schema as minimum/maximum. */
   min?: number;
   max?: number;
   /** Minimum list length for "names" and "strings". */
@@ -332,7 +332,6 @@ function readValue(binding: ResolvedBinding, raw: unknown): unknown {
   const { row, as } = binding;
   const arg = binding.arg;
   let value = raw;
-  if (as === "number" && typeof value !== "number") value = undefined;
   if (value === undefined) value = row.default;
   if (value === undefined) {
     if (row.required) failRequired(binding);
@@ -340,8 +339,31 @@ function readValue(binding: ResolvedBinding, raw: unknown): unknown {
   }
   switch (as) {
     case "raw":
-    case "number":
       break;
+    case "number": {
+      if (
+        typeof value !== "number" ||
+        !Number.isFinite(value) ||
+        (row.min !== undefined && value < row.min) ||
+        (row.max !== undefined && value > row.max)
+      ) {
+        const bounds =
+          row.min !== undefined && row.max !== undefined
+            ? ` from ${row.min} to ${row.max}`
+            : row.min !== undefined
+              ? ` of at least ${row.min}`
+              : row.max !== undefined
+                ? ` of at most ${row.max}`
+                : "";
+        throw new JsonCommandError(
+          "USAGE",
+          row.invalid ?? `${arg} must be a number${bounds}`,
+          [...(row.suggestions ?? [])],
+          2,
+        );
+      }
+      break;
+    }
     case "name":
       value = optionalName(value, arg);
       break;
