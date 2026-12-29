@@ -119,21 +119,37 @@ describe("install failure messages", () => {
   });
 
   it("includes retry commands for every failed service and Python advice when needed", () => {
-    const suggestions = multiInstallFailureSuggestions(
+    const posix = multiInstallFailureSuggestions(
       [
         { label: "npm install", output: "npm error ENOTCACHED", serviceDir: "web" },
         {
-          label: `pip install -e ${shellWord(".[dev]")}`,
+          label: `pip install -e ${shellWord(".[dev]", false)}`,
           output: "ERROR: Package 'cpy-api' requires a different Python: 3.11.15 not in '>=3.12'",
           serviceDir: "api",
         },
       ],
       "cpy",
-    );
-    const joined = suggestions.join("\n");
-    expect(joined).toContain("api/pyproject.toml");
-    expect(joined).toContain("(cd cpy/web && npm install)");
-    expect(joined).toContain("(cd cpy/api && pip install -e '.[dev]')");
+      { windows: false },
+    ).join("\n");
+    expect(posix).toContain("api/pyproject.toml");
+    expect(posix).toContain("(cd cpy/web && npm install)");
+    expect(posix).toContain("(cd cpy/api && pip install -e '.[dev]')");
+
+    const windows = multiInstallFailureSuggestions(
+      [
+        { label: "npm install", output: "npm error ENOTCACHED", serviceDir: "web" },
+        {
+          label: `pip install -e ${shellWord(".[dev]", true)}`,
+          output: "ERROR: Package 'cpy-api' requires a different Python: 3.11.15 not in '>=3.12'",
+          serviceDir: "api",
+        },
+      ],
+      "cpy",
+      { windows: true },
+    ).join("\n");
+    expect(windows).toContain("api/pyproject.toml");
+    expect(windows).toContain("pushd cpy\\web && npm install && popd");
+    expect(windows).toContain('pushd cpy\\api && pip install -e ".[dev]" && popd');
   });
 });
 

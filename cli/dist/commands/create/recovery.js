@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { getBackendLanguage } from "../../backend-languages/registry.js";
 import { CREATE_STACK, LOCAL_BACKEND_DIR, LOCAL_FRONTEND_DIR, starterInfo, } from "../../utils/create-plan.js";
 import { writeJsonFile } from "../../utils/file-helpers.js";
+import { isWindows } from "../../utils/platform.js";
 import { resolveServiceUrl } from "../../utils/service-urls.js";
 import { discoverResourcesFromRoot } from "../../utils/services.js";
 import { JS_PACKAGE_MANAGERS } from "../../utils/which.js";
@@ -35,16 +36,26 @@ export function commandFailureTail(output, maxLines = 10) {
 function isPythonVersionMismatch(output) {
     return /requires a different python|requires-python/i.test(output);
 }
-function retryDirectory(projectName, serviceDir) {
-    return serviceDir === "." ? projectName : `${projectName}/${serviceDir}`;
+function retryDirectory(projectName, serviceDir, windows = isWindows()) {
+    if (serviceDir === ".")
+        return projectName;
+    return windows ? `${projectName}\\${serviceDir}` : `${projectName}/${serviceDir}`;
 }
-/** Quotes a shell argument when it contains characters outside safe bare words. */
-export function shellWord(word) {
+/** Quotes a shell argument for POSIX sh or Windows cmd.exe when it contains special characters. */
+export function shellWord(word, windows = isWindows()) {
+    if (windows) {
+        return /^[A-Za-z0-9_/\\.,:=+-]+$/.test(word) ? word : `"${word.replace(/"/g, '""')}"`;
+    }
     return /^[A-Za-z0-9_/.,:=+-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
 }
+function formatRetryCommand(projectName, serviceDir, label, windows = isWindows()) {
+    const dir = shellWord(retryDirectory(projectName, serviceDir, windows), windows);
+    return windows ? `pushd ${dir} && ${label} && popd` : `(cd ${dir} && ${label})`;
+}
 /** Advice that fits what the tool actually said, instead of promising a retry can fix it. */
-export function installFailureSuggestions(label, output, projectName, serviceDir) {
-    const dir = shellWord(retryDirectory(projectName, serviceDir));
+export function installFailureSuggestions(label, output, projectName, serviceDir, options = {}) {
+    const windows = options.windows ?? isWindows();
+    const dir = shellWord(retryDirectory(projectName, serviceDir, windows), windows);
     if (isPythonVersionMismatch(output)) {
         return [
             `This project needs the Python version in ${serviceDir}/pyproject.toml (Python 3.12+ for this template).`,
@@ -61,12 +72,15 @@ export function installFailureSuggestions(label, output, projectName, serviceDir
  * Recovery suggestions when one or more local service installs fail, listing a retry command
  * for every failed directory instead of stopping at the first failure.
  */
-export function multiInstallFailureSuggestions(failures, projectName) {
+export function multiInstallFailureSuggestions(failures, projectName, options = {}) {
+    const windows = options.windows ?? isWindows();
     const first = failures[0];
     if (!first)
         return [];
     if (failures.length === 1) {
-        return installFailureSuggestions(first.label, first.output, projectName, first.serviceDir);
+        return installFailureSuggestions(first.label, first.output, projectName, first.serviceDir, {
+            windows,
+        });
     }
     const pythonMismatches = failures.filter((failure) => isPythonVersionMismatch(failure.output));
     const suggestions = [
@@ -82,8 +96,7 @@ export function multiInstallFailureSuggestions(failures, projectName) {
         suggestions.push("Check the tool output above (network, compiler, registry or version), then retry each failed install:");
     }
     for (const failure of failures) {
-        const dir = shellWord(retryDirectory(projectName, failure.serviceDir));
-        suggestions.push(`Retry ${failure.serviceDir}: (cd ${dir} && ${failure.label})`);
+        suggestions.push(`Retry ${failure.serviceDir}: ${formatRetryCommand(projectName, failure.serviceDir, failure.label, windows)}`);
     }
     return suggestions;
 }

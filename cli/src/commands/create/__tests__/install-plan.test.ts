@@ -272,12 +272,12 @@ describe("installServices", () => {
         await installServices(dir, localApp, [
           {
             dir: "web",
-            install: `${process.execPath} --eval "console.error('web-boom'); process.exit(3)"`,
+            install: `"${process.execPath}" --eval "console.error('web-boom'); process.exit(3)"`,
             run: "npm run dev",
           },
           {
             dir: "api",
-            install: `${process.execPath} --eval "console.error('api-boom'); process.exit(4)"`,
+            install: `"${process.execPath}" --eval "console.error('api-boom'); process.exit(4)"`,
             run: "npm run dev",
           },
         ]);
@@ -288,8 +288,13 @@ describe("installServices", () => {
       const fliskError = caught as FliskError;
       expect(fliskError.message).toMatch(/2 of 2 installs did not finish \(web, api\)/);
       const suggestions = fliskError.suggestions.join("\n");
-      expect(suggestions).toContain(`(cd ${localApp.name}/web && `);
-      expect(suggestions).toContain(`(cd ${localApp.name}/api && `);
+      if (process.platform === "win32") {
+        expect(suggestions).toContain(`pushd ${localApp.name}\\web && `);
+        expect(suggestions).toContain(`pushd ${localApp.name}\\api && `);
+      } else {
+        expect(suggestions).toContain(`(cd ${localApp.name}/web && `);
+        expect(suggestions).toContain(`(cd ${localApp.name}/api && `);
+      }
       const printedLines = log.mock.calls.map((call) => String(call[0]));
       expect(printedLines).toContain("web-boom");
       expect(printedLines).toContain("api-boom");
@@ -299,73 +304,84 @@ describe("installServices", () => {
     }
   });
 
-  it.skipIf(process.platform === "win32")(
-    "printed retry commands run sequentially from the same directory and keep spaces in arguments",
-    async () => {
-      mkdirSync(join(dir, "web"), { recursive: true });
-      mkdirSync(join(dir, "api"), { recursive: true });
-      const script = join(dir, "retry-check.mjs");
-      writeFileSync(
-        script,
-        [
-          'import { existsSync, writeFileSync } from "node:fs";',
-          'import { basename } from "node:path";',
-          "const arg = process.argv[2];",
-          "const service = basename(process.cwd());",
-          "if (!existsSync('../ready')) {",
-          '  console.error("failed-" + service);',
-          "  process.exit(3);",
-          "}",
-          'writeFileSync("../" + service + ".ran", arg);',
-          "",
-        ].join("\n"),
-      );
-      const projectName = basename(dir);
-      const app: CreateAnswers = { ...localApp, name: projectName };
-      const log = vi.spyOn(console, "log").mockImplementation(() => {});
-      const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+  it("printed retry commands run sequentially from the same directory and keep spaces in arguments", async () => {
+    mkdirSync(join(dir, "web"), { recursive: true });
+    mkdirSync(join(dir, "api"), { recursive: true });
+    const script = join(dir, "retry-check.mjs");
+    writeFileSync(
+      script,
+      [
+        'import { existsSync, writeFileSync } from "node:fs";',
+        'import { basename } from "node:path";',
+        "const arg = process.argv[2];",
+        "const service = basename(process.cwd());",
+        "if (!existsSync('../ready')) {",
+        '  console.error("failed-" + service);',
+        "  process.exit(3);",
+        "}",
+        'writeFileSync("../" + service + ".ran", arg);',
+        "",
+      ].join("\n"),
+    );
+    const projectName = basename(dir);
+    const app: CreateAnswers = { ...localApp, name: projectName };
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      let caught: unknown;
       try {
-        let caught: unknown;
-        try {
-          await installServices(dir, app, [
-            {
-              dir: "web",
-              install: `"${process.execPath}" "${script}" "arg with spaces"`,
-              run: "npm run dev",
-            },
-            {
-              dir: "api",
-              install: `"${process.execPath}" "${script}" "arg with spaces"`,
-              run: "npm run dev",
-            },
-          ]);
-        } catch (error) {
-          caught = error;
-        }
-        expect(caught).toBeInstanceOf(FliskError);
-        const retryCommands = (caught as FliskError).suggestions
-          .filter((line) => line.startsWith("Retry "))
-          .map((line) => line.replace(/^Retry [^:]+:\s*/, ""));
-        expect(retryCommands).toHaveLength(2);
+        await installServices(dir, app, [
+          {
+            dir: "web",
+            install: `"${process.execPath}" "${script}" "arg with spaces"`,
+            run: "npm run dev",
+          },
+          {
+            dir: "api",
+            install: `"${process.execPath}" "${script}" "arg with spaces"`,
+            run: "npm run dev",
+          },
+        ]);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(FliskError);
+      const retryCommands = (caught as FliskError).suggestions
+        .filter((line) => line.startsWith("Retry "))
+        .map((line) => line.replace(/^Retry [^:]+:\s*/, ""));
+      expect(retryCommands).toHaveLength(2);
+      if (process.platform === "win32") {
+        expect(retryCommands[0]).toContain(`pushd ${projectName}\\web && `);
+        expect(retryCommands[0]).toContain('"arg with spaces"');
+        expect(retryCommands[1]).toContain(`pushd ${projectName}\\api && `);
+        expect(retryCommands[1]).toContain('"arg with spaces"');
+      } else {
         expect(retryCommands[0]).toContain(`(cd ${projectName}/web && `);
         expect(retryCommands[0]).toContain("'arg with spaces'");
         expect(retryCommands[1]).toContain(`(cd ${projectName}/api && `);
         expect(retryCommands[1]).toContain("'arg with spaces'");
-
-        writeFileSync(join(dir, "ready"), "");
-        const rerun = spawnSync("/bin/sh", ["-c", retryCommands.join(" && ")], {
-          cwd: dirname(dir),
-          encoding: "utf8",
-        });
-        expect(rerun.status, rerun.stderr).toBe(0);
-        expect(readFileSync(join(dir, "web.ran"), "utf8")).toBe("arg with spaces");
-        expect(readFileSync(join(dir, "api.ran"), "utf8")).toBe("arg with spaces");
-      } finally {
-        write.mockRestore();
-        log.mockRestore();
       }
-    },
-  );
+
+      writeFileSync(join(dir, "ready"), "");
+      const rerun =
+        process.platform === "win32"
+          ? spawnSync("cmd.exe", ["/d", "/s", "/c", `"${retryCommands.join(" && ")}"`], {
+              cwd: dirname(dir),
+              encoding: "utf8",
+              windowsVerbatimArguments: true,
+            })
+          : spawnSync("/bin/sh", ["-c", retryCommands.join(" && ")], {
+              cwd: dirname(dir),
+              encoding: "utf8",
+            });
+      expect(rerun.status, rerun.stderr).toBe(0);
+      expect(readFileSync(join(dir, "web.ran"), "utf8")).toBe("arg with spaces");
+      expect(readFileSync(join(dir, "api.ran"), "utf8")).toBe("arg with spaces");
+    } finally {
+      write.mockRestore();
+      log.mockRestore();
+    }
+  });
 
   it("keeps a multi-byte character that arrives split across two output chunks", async () => {
     mkdirSync(join(dir, "web"), { recursive: true });

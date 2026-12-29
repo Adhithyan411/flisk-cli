@@ -492,7 +492,7 @@ export async function installServices(
         service,
         words,
         program,
-        label: [program, ...words.slice(1)].map(shellWord).join(" "),
+        label: [program, ...words.slice(1)].map((word) => shellWord(word)).join(" "),
       };
     });
     const running = new Set<string>();

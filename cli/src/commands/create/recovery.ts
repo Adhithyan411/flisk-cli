@@ -18,6 +18,7 @@ import {
   starterInfo,
 } from "../../utils/create-plan.js";
 import { writeJsonFile } from "../../utils/file-helpers.js";
+import { isWindows } from "../../utils/platform.js";
 import { resolveServiceUrl } from "../../utils/service-urls.js";
 import { discoverResourcesFromRoot } from "../../utils/services.js";
 import { JS_PACKAGE_MANAGERS } from "../../utils/which.js";
@@ -64,13 +65,27 @@ function isPythonVersionMismatch(output: string): boolean {
   return /requires a different python|requires-python/i.test(output);
 }
 
-function retryDirectory(projectName: string, serviceDir: string): string {
-  return serviceDir === "." ? projectName : `${projectName}/${serviceDir}`;
+function retryDirectory(projectName: string, serviceDir: string, windows = isWindows()): string {
+  if (serviceDir === ".") return projectName;
+  return windows ? `${projectName}\\${serviceDir}` : `${projectName}/${serviceDir}`;
 }
 
-/** Quotes a shell argument when it contains characters outside safe bare words. */
-export function shellWord(word: string): string {
+/** Quotes a shell argument for POSIX sh or Windows cmd.exe when it contains special characters. */
+export function shellWord(word: string, windows = isWindows()): string {
+  if (windows) {
+    return /^[A-Za-z0-9_/\\.,:=+-]+$/.test(word) ? word : `"${word.replace(/"/g, '""')}"`;
+  }
   return /^[A-Za-z0-9_/.,:=+-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
+}
+
+function formatRetryCommand(
+  projectName: string,
+  serviceDir: string,
+  label: string,
+  windows = isWindows(),
+): string {
+  const dir = shellWord(retryDirectory(projectName, serviceDir, windows), windows);
+  return windows ? `pushd ${dir} && ${label} && popd` : `(cd ${dir} && ${label})`;
 }
 
 /** Advice that fits what the tool actually said, instead of promising a retry can fix it. */
@@ -79,8 +94,10 @@ export function installFailureSuggestions(
   output: string,
   projectName: string,
   serviceDir: string,
+  options: { windows?: boolean } = {},
 ): string[] {
-  const dir = shellWord(retryDirectory(projectName, serviceDir));
+  const windows = options.windows ?? isWindows();
+  const dir = shellWord(retryDirectory(projectName, serviceDir, windows), windows);
   if (isPythonVersionMismatch(output)) {
     return [
       `This project needs the Python version in ${serviceDir}/pyproject.toml (Python 3.12+ for this template).`,
@@ -101,11 +118,15 @@ export function installFailureSuggestions(
 export function multiInstallFailureSuggestions(
   failures: readonly FailedLocalInstall[],
   projectName: string,
+  options: { windows?: boolean } = {},
 ): string[] {
+  const windows = options.windows ?? isWindows();
   const first = failures[0];
   if (!first) return [];
   if (failures.length === 1) {
-    return installFailureSuggestions(first.label, first.output, projectName, first.serviceDir);
+    return installFailureSuggestions(first.label, first.output, projectName, first.serviceDir, {
+      windows,
+    });
   }
 
   const pythonMismatches = failures.filter((failure) => isPythonVersionMismatch(failure.output));
@@ -128,8 +149,9 @@ export function multiInstallFailureSuggestions(
     );
   }
   for (const failure of failures) {
-    const dir = shellWord(retryDirectory(projectName, failure.serviceDir));
-    suggestions.push(`Retry ${failure.serviceDir}: (cd ${dir} && ${failure.label})`);
+    suggestions.push(
+      `Retry ${failure.serviceDir}: ${formatRetryCommand(projectName, failure.serviceDir, failure.label, windows)}`,
+    );
   }
   return suggestions;
 }
