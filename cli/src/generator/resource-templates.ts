@@ -59,10 +59,22 @@ interface Job {
   timestamp?: string;
 }
 
+// The longest delay a timer accepts. Above it, setTimeout fires almost at once.
+const MAX_SETTING = 2147483647;
+
+function wholeNumberSetting(name: string, fallback: number, min = 1): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (Number.isInteger(value) && value >= min && value <= MAX_SETTING) return value;
+  console.warn(\`[Worker] Ignoring \${name}="\${raw}": use a whole number from \${min} to \${MAX_SETTING}. Using \${fallback}.\`);
+  return fallback;
+}
+
 const CONFIG = {
-  pollIntervalMs: parseInt(process.env.WORKER_POLL_INTERVAL || '5000'),
-  maxRetries: parseInt(process.env.WORKER_MAX_RETRIES || '3'),
-  batchSize: parseInt(process.env.WORKER_BATCH_SIZE || '10'),
+  pollIntervalMs: wholeNumberSetting('WORKER_POLL_INTERVAL', 5000),
+  maxRetries: wholeNumberSetting('WORKER_MAX_RETRIES', 3, 0),
+  batchSize: wholeNumberSetting('WORKER_BATCH_SIZE', 10),
 };
 
 async function processJob(job: Job): Promise<void> {
