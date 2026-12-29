@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BACKEND_FRAMEWORKS } from "../../backend-frameworks/registry.js";
 import { BACKEND_LANGUAGES } from "../../backend-languages/registry.js";
 import { FRONTEND_FRAMEWORKS } from "../../frontend-frameworks/registry.js";
@@ -11,6 +11,7 @@ import { PROJECT_TEMPLATES } from "../../utils/project-templates.js";
 import { renderCompletionScript } from "../completion.js";
 import { buildCompletionCandidates } from "../completion-candidates.js";
 import { SUPPORTED_SHELLS } from "../completion-shells.js";
+import { listedCommandNames, showDemoHelp } from "../help.js";
 
 const SHELLS = ["bash", "zsh", "fish", "powershell"] as const;
 type Shell = (typeof SHELLS)[number];
@@ -345,6 +346,30 @@ function projectValuesOf(shell: Shell, flag: string): boolean {
 }
 
 describe("shell completion candidates", () => {
+  it.each(SHELLS)("offers every top-level command displayed by root help in %s", (shell) => {
+    const names = shapeOf(shell).names;
+    for (const name of listedCommandNames().filter(
+      (name) => !name.startsWith("-") && !name.includes(" "),
+    )) {
+      expect(names, `${shell} is missing help command ${name}`).toContain(name);
+    }
+  });
+
+  it.each(SHELLS)("offers the demo help options in %s", (shell) => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    let help: string;
+    try {
+      showDemoHelp();
+      help = log.mock.calls.map(([line]) => String(line)).join("\n");
+    } finally {
+      log.mockRestore();
+    }
+    const optionsHelp = help.slice(help.indexOf("Options:"));
+    const flags = [...optionsHelp.matchAll(/^\s*(?:-\w, )?(--[\w-]+)/gm)].map(([, flag]) => flag);
+    expect(flags).toContain("--no-docker");
+    expect(sorted(shapeOf(shell).options.demo ?? [])).toEqual(sorted(flags));
+  });
+
   it.each(SHELLS)("offers resource --dry-run in %s", (shell) => {
     expect(shapeOf(shell).options.resource).toContain("--dry-run");
   });

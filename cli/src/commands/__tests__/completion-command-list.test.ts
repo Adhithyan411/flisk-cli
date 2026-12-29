@@ -68,6 +68,13 @@ describe.skipIf(!HAS_BASH)("bash completion fallbacks", () => {
     expect(words).toContain("connect");
   });
 
+  it("offers demo after flisk and flisk help, and its options after demo", async () => {
+    const script = await renderCompletion("bash");
+    expect(bashCompletions(script, ["flisk", ""])).toContain("demo");
+    expect(bashCompletions(script, ["flisk", "help", ""])).toContain("demo");
+    expect(bashCompletions(script, ["flisk", "demo", "--"])).toContain("--no-docker");
+  });
+
   it("does not offer the command list after a command with no positional completion", async () => {
     const script = await renderCompletion("bash");
 
