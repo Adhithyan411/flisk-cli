@@ -85,17 +85,23 @@ function formatChoiceList(choicesText) {
         return `${choices[0]} or ${choices[1]}`;
     return `${choices.slice(0, -1).join(", ")}, or ${choices[choices.length - 1]}`;
 }
+function formatOptionFlag(optionFlags) {
+    const longFlag = /--[A-Za-z0-9-]+/.exec(optionFlags);
+    if (longFlag)
+        return longFlag[0];
+    return optionFlags.replace(/\s+[<[].*$/, "").trim();
+}
 /** Rewrites Commander's invalid-choice error into plain words matching other usage errors. */
-function rewriteInvalidChoiceMessage(message) {
+export function rewriteInvalidChoiceMessage(message) {
     const trimmed = message.trimEnd();
     const suffix = message.slice(trimmed.length);
-    const argMatch = /^error: command-argument value '([^']+)' is invalid for argument '([^']+)'\. Allowed choices are ([^.]+)\.$/.exec(trimmed);
-    if (argMatch?.[1] && argMatch[2] && argMatch[3]) {
+    const argMatch = /^error: command-argument value '(.*)' is invalid for argument '(.+?)'\. Allowed choices are (.+)\.$/.exec(trimmed);
+    if (argMatch && argMatch[1] !== undefined && argMatch[2] && argMatch[3]) {
         return `error: unknown value '${argMatch[1]}' for ${argMatch[2]}. Use ${formatChoiceList(argMatch[3])}.${suffix}`;
     }
-    const optMatch = /^error: option '([^']+)' argument '([^']+)' is invalid\. Allowed choices are ([^.]+)\.$/.exec(trimmed);
-    if (optMatch?.[1] && optMatch[2] && optMatch[3]) {
-        return `error: unknown value '${optMatch[2]}' for ${optMatch[1]}. Use ${formatChoiceList(optMatch[3])}.${suffix}`;
+    const optMatch = /^error: option '(.+?)' argument '(.*)' is invalid\. Allowed choices are (.+)\.$/.exec(trimmed);
+    if (optMatch?.[1] && optMatch[2] !== undefined && optMatch[3]) {
+        return `error: unknown value '${optMatch[2]}' for ${formatOptionFlag(optMatch[1])}. Use ${formatChoiceList(optMatch[3])}.${suffix}`;
     }
     return message;
 }
