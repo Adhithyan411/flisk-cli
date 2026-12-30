@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { getBackendLanguage } from "../backend-languages/registry.js";
 import type { DiscoveredResource } from "../types/index.js";
+import { byCodeUnit } from "./compare.js";
 
 /**
  * The `.venv` of a local Python service: `flisk doctor` and the next steps say how to create it, and a local process
@@ -59,9 +60,13 @@ export function withVenvPath(
 ): NodeJS.ProcessEnv {
   if (!venvBin) return env;
   const found =
-    platform === "win32" ? Object.keys(env).filter((key) => key.toUpperCase() === "PATH") : [];
+    platform === "win32"
+      ? Object.keys(env)
+          .filter((key) => key.toUpperCase() === "PATH")
+          .sort(byCodeUnit)
+      : [];
   const keys = found.length > 0 ? found : ["PATH"];
-  // The last spelling is the one the service's own env added over the inherited one.
-  const path = [venvBin, env[keys[keys.length - 1] as string]].filter(Boolean).join(delimiter);
+  // Of several spellings, a process on Windows gets the first in code-unit order, whichever was set last.
+  const path = [venvBin, env[keys[0] as string]].filter(Boolean).join(delimiter);
   return { ...env, ...Object.fromEntries(keys.map((key) => [key, path])) };
 }

@@ -101,6 +101,10 @@ describe("a local Python service's .venv (#1537)", () => {
     expect(withVenvPath({ Path: "C:\\bin" }, "V", "win32")).toEqual({
       Path: `V${delimiter}C:\\bin`,
     });
+    // The project's .env set PATH, the shell Path, and the service's env replaced PATH in place.
+    const merged = { ...{ PATH: "C:\\dotenv", Path: "C:\\shell" }, ...{ PATH: "C:\\service" } };
+    const path = `V${delimiter}C:\\service`;
+    expect(withVenvPath(merged, "V", "win32")).toEqual({ PATH: path, Path: path });
     expect(withVenvPath({ PATH: "/usr/bin" }, undefined)).toEqual({ PATH: "/usr/bin" });
   });
 });
