@@ -21,8 +21,10 @@ import {
   RESOURCE_FILTER_TYPE_VALUES,
 } from "../types/index.js";
 import { CONNECT_HOSTS } from "../utils/agent-connect.js";
+import { OPTIONAL_INFRA_SERVICES } from "../utils/constants.js";
 import { PROJECT_TEMPLATES } from "../utils/project-templates.js";
 import { resourceTypeValues } from "../utils/resource-type-list.js";
+import { addableToolIds } from "../utils/tool-catalog.js";
 import { SUPPORTED_SHELLS } from "./completion-shells.js";
 import { DEMO_DESCRIPTION, DEMO_OPTIONS } from "./help.js";
 
@@ -36,12 +38,12 @@ export type CompletionPositional =
   | "stacks-and-resources"
   /** The names of the other commands (`flisk help <command>`). */
   | "commands"
-  /** The agent hosts `flisk connect` accepts. */
-  | "hosts";
+  /** The fixed values a command accepts (for example, agent hosts or telemetry state). */
+  | "fixed-values";
 
 /** A flag a command accepts. */
 export interface CompletionOption {
-  /** The long flag, for example `--json`. */
+  /** The flag, for example `--json` or `-y`. */
   flag: string;
   /** One-line summary shown next to the candidate. */
   description: string;
@@ -103,17 +105,21 @@ const POSITIONALS: Record<string, CompletionPositional> = {
   stack: "stacks",
   restart: "resources",
   logs: "resources",
+  run: "resources",
+  wait: "resources",
+  open: "resources",
   "agent sessions": "resources",
-  connect: "hosts",
 };
 
 /**
- * The fixed values of a positional argument, keyed by the command path. `flisk connect` takes the
- * hosts from the same registry as its help and its unknown-host error, so a new host is suggested
- * in every shell without editing this file.
+ * Fixed values not declared in Commander argument choices, from the registries the commands
+ * validate against. Do not duplicate a list of accepted values here.
  */
 const POSITIONAL_VALUES: Record<string, string[]> = {
   connect: [...CONNECT_HOSTS],
+  "config enable-infra": [...OPTIONAL_INFRA_SERVICES],
+  "config disable-infra": [...OPTIONAL_INFRA_SERVICES],
+  "tool add": addableToolIds(),
 };
 
 /**
@@ -218,8 +224,9 @@ function helpCommandOf(program: Command): CompletionCommand | undefined {
 
 function toCompletionCommand(command: Command, path: string): CompletionCommand {
   const optionValues = COMMAND_VALUES[path];
-  const positionalValues = POSITIONAL_VALUES[path];
   const argument = command.registeredArguments[0];
+  const positionalValues = POSITIONAL_VALUES[path] ?? argument?.argChoices;
+  const positional = POSITIONALS[path] ?? (positionalValues?.length ? "fixed-values" : undefined);
   return {
     name: command.name(),
     aliases: command.aliases(),
@@ -228,7 +235,7 @@ function toCompletionCommand(command: Command, path: string): CompletionCommand 
     subcommands: command.commands.map((subcommand) =>
       toCompletionCommand(subcommand, `${path} ${subcommand.name()}`),
     ),
-    ...(POSITIONALS[path] ? { positional: POSITIONALS[path] } : {}),
+    ...(positional ? { positional } : {}),
     ...(argument ? { argument: argument.name() } : {}),
     ...(argument?.variadic ? { variadic: true } : {}),
     ...(optionValues ? { optionValues } : {}),
@@ -242,11 +249,11 @@ function demoCompletionCommand(): CompletionCommand {
     name: "demo",
     aliases: [],
     description: DEMO_DESCRIPTION,
-    options: DEMO_OPTIONS.map(([usage, description]) => ({
-      flag: usage.split(" ").find((part) => part.startsWith("--")) as string,
-      description,
-      takesValue: usage.includes("<"),
-    })).filter((option) => option.flag !== "--project"),
+    options: DEMO_OPTIONS.flatMap(([usage, description]) =>
+      (usage.match(/--?[\w-]+/g) ?? [])
+        .filter((flag) => flag !== "--project")
+        .map((flag) => ({ flag, description, takesValue: usage.includes("<") })),
+    ),
     subcommands: [],
     optionValues: { "--template": Object.keys(PROJECT_TEMPLATES) },
   };

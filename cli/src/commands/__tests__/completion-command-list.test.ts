@@ -73,6 +73,32 @@ describe.skipIf(!HAS_BASH)("bash completion fallbacks", () => {
     expect(bashCompletions(script, ["flisk", ""])).toContain("demo");
     expect(bashCompletions(script, ["flisk", "help", ""])).toContain("demo");
     expect(bashCompletions(script, ["flisk", "demo", "--"])).toContain("--no-docker");
+    const shortFlags = bashCompletions(script, ["flisk", "demo", "-"]);
+    expect(shortFlags).toEqual(expect.arrayContaining(["-y", "-h", "-v"]));
+    expect(shortFlags).not.toContain("--project");
+  });
+
+  it.each([
+    [
+      ["flisk", "do"],
+      ["down", "doctor"],
+    ],
+    [["flisk", "config", "ver"], ["verify"]],
+    [["flisk", "connect", "cl"], ["claude"]],
+    [["flisk", "up", "ma"], ["main"]],
+    [["flisk", "restart", "ap"], ["api"]],
+  ])("completes a partially typed word %j", async (command, expected) => {
+    const script = `${await renderCompletion("bash")}
+_flisk_stacks() { printf '%s\\n' main test; }
+_flisk_resources() { printf '%s\\n' api web; }`;
+    expect(bashCompletions(script, command).sort()).toEqual([...expected].sort());
+  });
+
+  it("preserves empty-word subcommands and partially typed flags", async () => {
+    const script = await renderCompletion("bash");
+    expect(bashCompletions(script, ["flisk", "config", ""])).toContain("verify");
+    expect(bashCompletions(script, ["flisk", "up", "--wa"])).toContain("--wait");
+    expect(bashCompletions(script, ["flisk", "config", "verify", "--"])).toContain("--json");
   });
 
   it("does not offer the command list after a command with no positional completion", async () => {

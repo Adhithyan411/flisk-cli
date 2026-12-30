@@ -722,8 +722,11 @@ export function selectNativeRun(
   let overrides: LocalOverride[];
   try {
     const applied = applyServiceLocalOverrides(committed.filter(isNativeService));
-    const overridden = new Map(applied.resources.map((resource) => [resource.name, resource]));
-    all = committed.map((resource) => overridden.get(resource.name) ?? resource);
+    // Keyed by manifest: two services may share an appName, and the config gate must still see both.
+    const overridden = new Map(
+      applied.resources.map((resource) => [resource.configPath, resource]),
+    );
+    all = committed.map((resource) => overridden.get(resource.configPath) ?? resource);
     overrides = applied.overrides;
   } catch (error) {
     fail("INVALID_SERVICE_CONFIG", error instanceof Error ? error.message : String(error));

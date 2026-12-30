@@ -91,14 +91,14 @@ code{font:13px ui-monospace,Menlo,monospace;word-break:break-all}
 <header>
 <a class="logo" href="/"><img src="/icon.svg" alt="" width="22" height="22">Flisk</a>
 <nav><a href="https://flisk.si">Products</a><a href="https://flisk.sh">Docs</a><a href="https://github.com/flisk-sh">Community</a><a href="#mcp">MCP</a><a href="${SOURCE}">Source</a></nav>
-<div class="acts"><a class="login" href="https://chat.flisk.si/auth/start">Log in</a><a class="start" href="https://chat.flisk.si/">Get started</a></div>
+<div class="acts"><a class="login" href="https://chat.flisk.si/auth/start">Sign in</a><a class="start" href="https://chat.flisk.si/">Get started</a></div>
 </header>
 <main>
 <div class="hero">
 <h1>Build something with Flisk</h1>
 <p class="sub">Bring a new product, internal tool, or website to life.</p>
 <form action="https://chat.flisk.si/" method="get">
-<textarea name="q" required maxlength="2000" rows="1" aria-label="What do you want to build?" placeholder="Ask Flisk to create a landing page for my..."></textarea>
+<textarea name="q" autofocus required maxlength="2000" rows="1" aria-label="What do you want to build?" placeholder="Ask Flisk to create a landing page for my..."></textarea>
 <input type="hidden" name="submit" value="1">
 <div class="row">
 <a class="ic plus" href="https://chat.flisk.si/" aria-label="Add files in chat"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></a>
