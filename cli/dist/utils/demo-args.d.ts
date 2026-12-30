@@ -1,3 +1,8 @@
+/**
+ * Every root option the one-command flow reads (its own flags plus the root program's globals).
+ * Anything else, such as `--dry-run`, is refused so the demo never starts by surprise (#4487).
+ */
+export declare const KNOWN_OPTIONS: Set<string>;
 export interface DemoRootOptions {
     template?: string;
     /** Destination directory passed via `--dir <path>` (or the deprecated `--project` alias). */

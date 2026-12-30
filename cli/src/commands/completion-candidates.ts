@@ -246,8 +246,9 @@ function demoCompletionCommand(): CompletionCommand {
       flag: usage.split(" ").find((part) => part.startsWith("--")) as string,
       description,
       takesValue: usage.includes("<"),
-    })),
+    })).filter((option) => option.flag !== "--project"),
     subcommands: [],
+    optionValues: { "--template": Object.keys(PROJECT_TEMPLATES) },
   };
 }
 

@@ -7,11 +7,12 @@ import { FRONTEND_FRAMEWORKS } from "../../frontend-frameworks/registry.js";
 import { createProgram } from "../../program.js";
 import { RESOURCE_CREATE_TYPE_VALUES, RESOURCE_FILTER_TYPE_VALUES } from "../../types/index.js";
 import { CONNECT_HOSTS } from "../../utils/agent-connect.js";
+import { KNOWN_OPTIONS } from "../../utils/demo-args.js";
 import { PROJECT_TEMPLATES } from "../../utils/project-templates.js";
 import { renderCompletionScript } from "../completion.js";
 import { buildCompletionCandidates } from "../completion-candidates.js";
 import { SUPPORTED_SHELLS } from "../completion-shells.js";
-import { listedCommandNames, showDemoHelp } from "../help.js";
+import { DEMO_OPTIONS, listedCommandNames, showDemoHelp } from "../help.js";
 
 const SHELLS = ["bash", "zsh", "fish", "powershell"] as const;
 type Shell = (typeof SHELLS)[number];
@@ -355,7 +356,12 @@ describe("shell completion candidates", () => {
     }
   });
 
-  it.each(SHELLS)("offers the demo help options in %s", (shell) => {
+  it("keeps all demo help flags in sync with the argument parser", () => {
+    const flags = DEMO_OPTIONS.flatMap(([usage]) => usage.match(/--?[\w-]+/g) ?? []);
+    expect(sorted(flags)).toEqual(sorted([...KNOWN_OPTIONS]));
+  });
+
+  it.each(SHELLS)("offers the non-deprecated demo help options in %s", (shell) => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     let help: string;
     try {
@@ -367,7 +373,10 @@ describe("shell completion candidates", () => {
     const optionsHelp = help.slice(help.indexOf("Options:"));
     const flags = [...optionsHelp.matchAll(/^\s*(?:-\w, )?(--[\w-]+)/gm)].map(([, flag]) => flag);
     expect(flags).toContain("--no-docker");
-    expect(sorted(shapeOf(shell).options.demo ?? [])).toEqual(sorted(flags));
+    expect(flags).toContain("--project");
+    expect(sorted(shapeOf(shell).options.demo ?? [])).toEqual(
+      sorted(flags.filter((flag) => flag !== "--project")),
+    );
   });
 
   it.each(SHELLS)("offers resource --dry-run in %s", (shell) => {
@@ -466,6 +475,7 @@ describe("shell completion candidates", () => {
     expect(valuesOf(shell, "doctor", "--scope")).toEqual(["project", "machine"]);
     expect(valuesOf(shell, "create", "--runtime")).toEqual(["local", "docker"]);
     expect(valuesOf(shell, "create", "--starter")).toEqual(Object.keys(PROJECT_TEMPLATES));
+    expect(valuesOf(shell, "demo", "--template")).toEqual(Object.keys(PROJECT_TEMPLATES));
   });
 
   it.each(SHELLS)("completes every connect host in %s", (shell) => {
