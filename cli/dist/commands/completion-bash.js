@@ -31,7 +31,7 @@ function bashPositionalWords(entry) {
             return "$(_flisk_stacks_and_resources)";
         case "commands":
             return `\${commands}`;
-        case "hosts":
+        case "fixed-values":
             return (entry.positionalValues ?? []).join(" ");
         default:
             return undefined;
@@ -110,6 +110,14 @@ _flisk_completions() {
     sub=""
     if (( COMP_CWORD > 1 )); then cmd="\${COMP_WORDS[1]}"; fi
     if (( COMP_CWORD > 2 )); then sub="\${COMP_WORDS[2]}"; fi
+
+    # After run's delimiter, arguments belong to the child command, not Flisk.
+    if [[ "\${cmd}" = "run" ]]; then
+        local i
+        for (( i=2; i < COMP_CWORD; i++ )); do
+            [[ "\${COMP_WORDS[i]}" = "--" ]] && return 0
+        done
+    fi
 
     # The path of the command the cursor is in, for example "config verify".
     path="\${cmd}"
