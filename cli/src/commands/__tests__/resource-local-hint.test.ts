@@ -230,7 +230,14 @@ describe("resource in a local-processes project (#995)", () => {
   });
 
   it.each([
-    { language: "python", expectedCommand: 'pip install -e ".[dev]"' },
+    {
+      language: "python",
+      // The same command `flisk doctor` prints for a missing .venv (#1537).
+      expectedCommand:
+        process.platform === "win32"
+          ? 'python -m venv .venv && .venv\\Scripts\\pip install -e ".[dev]"'
+          : 'python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"',
+    },
     { language: "go", expectedCommand: "go mod tidy" },
     { language: "rust", expectedCommand: "cargo build" },
     { language: "java", expectedCommand: "mvn compile" },

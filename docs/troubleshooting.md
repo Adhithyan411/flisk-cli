@@ -278,7 +278,7 @@ Switch to that version with your version manager, or change "toolchain" in the s
   cd services/app/worker && python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 ```
 
-- **Cause:** this is a fresh worktree or clone, so a gitignored `node_modules` (Node/Bun) or `.venv` (Python) that the local-process command imports is absent. A directory at the project root counts as installed, since installs can be hoisted.
+- **Cause:** this is a fresh worktree or clone, so a gitignored `node_modules` (Node/Bun) or `.venv` (Python) that the local-process command imports is absent. A directory at the project root counts as installed, since installs can be hoisted. `flisk up` puts the programs of that `.venv` first on the service's `PATH` (`.venv\Scripts` on Windows).
 - **Fix:** run the exact command printed for each service, from the named directory. Docker-built services are not checked: their image installs its own dependencies.
 - **Defined in:** [`doctor-local-deps.ts`](../cli/src/utils/doctor-local-deps.ts) (`checkLocalServiceDependencies`).
 - **Machine-readable:** the finding is a blocking check in `flisk doctor --json` and in the MCP `doctor` tool, with structured entries in `checks[].observed.findings`.

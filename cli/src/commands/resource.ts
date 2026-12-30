@@ -133,6 +133,7 @@ import { assignPort } from "../utils/port-assignment.js";
 import { readProjectJson, readProjectNameOrUndefined } from "../utils/project-reader.js";
 import { addProjectOption } from "../utils/project-resolution.js";
 import { promptSelect, promptText } from "../utils/prompt.js";
+import { venvInstallCommand } from "../utils/python-venv.js";
 import {
   getDefaultFeaturesForResourceType,
   RESOURCE_COMMAND_FEATURES,
@@ -3774,7 +3775,9 @@ This file contains the resource configuration for Flisk.
         (resourceType === "frontend" || tasks.some((task) => task.filename === "package.json"))
           ? `${localPackageManager()} install`
           : options.local
-            ? localInstallHint(rawInstallHint)
+            ? backendLanguage?.id === "python"
+              ? venvInstallCommand()
+              : localInstallHint(rawInstallHint)
             : rawInstallHint;
       console.log(chalk.gray(`  ${installHint}`));
       if (!needsLocalScaffold) console.log(chalk.gray(`  flisk up ${stackName}`));
