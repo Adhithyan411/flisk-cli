@@ -57,13 +57,14 @@ export const FileTree = ({ nodes, selectedPath, defaultExpanded = false, }) => {
         const isExpanded = defaultExpanded || expandedAncestors.has(node.path);
         const isSelected = selectedPath === node.path;
         const indent = "  ".repeat(depth);
+        const marker = isSelected ? (theme.ascii ? "> " : "\u25B8 ") : "  ";
         if (node.type === "directory") {
-            return (_jsxs(Box, { flexDirection: "column", children: [_jsx(Box, { children: _jsxs(Text, { color: isSelected ? theme.selectionForeground : theme.foreground, bold: isSelected, backgroundColor: isSelected ? theme.selectionBackground : undefined, children: [indent, expandMarker(theme.ascii, isExpanded), " ", node.name] }) }), isExpanded && node.children?.map((child) => renderNode(child, depth + 1))] }, node.path));
+            return (_jsxs(Box, { flexDirection: "column", children: [_jsx(Box, { children: _jsxs(Text, { color: isSelected ? theme.selectionForeground : theme.foreground, bold: isSelected, backgroundColor: isSelected ? theme.selectionBackground : undefined, children: [indent, marker, expandMarker(theme.ascii, isExpanded), " ", node.name] }) }), isExpanded && node.children?.map((child) => renderNode(child, depth + 1))] }, node.path));
         }
         const fileType = node.fileType ?? "unknown";
         const icon = theme.ascii ? ASCII_FILE_ICONS[fileType] : FILE_ICONS[fileType];
         const color = theme.fileColors[fileType];
-        return (_jsxs(Box, { children: [_jsxs(Text, { color: isSelected ? theme.selectionForeground : color, bold: isSelected, backgroundColor: isSelected ? theme.selectionBackground : undefined, children: [indent, " ", icon, " ", node.name] }), node.size !== undefined && (_jsxs(Text, { color: theme.muted, dimColor: theme.dimMuted, bold: theme.boldMuted, children: [" ", "(", formatBytes(node.size), ")"] }))] }, node.path));
+        return (_jsxs(Box, { children: [_jsxs(Text, { color: isSelected ? theme.selectionForeground : color, bold: isSelected, backgroundColor: isSelected ? theme.selectionBackground : undefined, children: [indent, marker, icon, " ", node.name] }), node.size !== undefined && (_jsxs(Text, { color: theme.muted, dimColor: theme.dimMuted, bold: theme.boldMuted, children: [" ", "(", formatBytes(node.size), ")"] }))] }, node.path));
     };
     return (_jsx(Box, { flexDirection: "column", paddingX: 1, children: nodes.map((node) => renderNode(node, 0)) }));
 };
