@@ -54,7 +54,7 @@ export function installHelp(missing) {
 function starterStartConflictError() {
     return new FliskError("--start cannot be combined with --starter: starters are not started by flisk create.", [
         "Remove --start and retry, then run `flisk up` inside the created project.",
-        "Or drop --starter to create a local app that --start can run.",
+        "Or drop --starter to create an app that --start can run.",
     ]);
 }
 /**

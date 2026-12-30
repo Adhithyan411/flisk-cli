@@ -1282,7 +1282,7 @@ export const COMMAND_SPECS = [
             },
             {
                 flags: "--start",
-                description: "Install dependencies and start what was written (local apps only; not allowed with --starter)",
+                description: "Install dependencies and start what was written (not allowed with --starter)",
                 defaultValue: false,
             },
             {
