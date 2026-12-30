@@ -1364,7 +1364,7 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
       {
         flags: "--start",
         description:
-          "Install dependencies and start what was written (the local app route; a starter is never started here)",
+          "Install dependencies and start what was written (local apps only; not allowed with --starter)",
         defaultValue: false,
       },
       {

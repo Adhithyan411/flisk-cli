@@ -99,6 +99,16 @@ export interface CreateOptions {
   json?: boolean;
 }
 
+function starterStartConflictError(): FliskError {
+  return new FliskError(
+    "--start cannot be combined with --starter: starters are not started by flisk create.",
+    [
+      "Remove --start and retry, then run `flisk up` inside the created project.",
+      "Or drop --starter to create a local app that --start can run.",
+    ],
+  );
+}
+
 /**
  * A starter decides its own frontend, backend, language and extras, and is never started by
  * `flisk create`. Reject the flags that would otherwise be accepted and silently ignored, naming
@@ -135,13 +145,7 @@ function assertNoStarterConflicts(
     oneOf("runtime", options.runtime as string, CREATE_RUNTIMES);
   }
   if (conflicts.length === 1 && conflicts[0] === "--start" && !invalidRuntime) {
-    throw new FliskError(
-      "--start cannot be combined with --starter: starters are not started by flisk create.",
-      [
-        "Remove --start and retry, then run `flisk up` inside the created project.",
-        "Or drop --starter to create a local app that --start can run.",
-      ],
-    );
+    throw starterStartConflictError();
   }
   const runtimeError = invalidRuntime
     ? ` Unknown --runtime "${options.runtime}". Use one of: ${CREATE_RUNTIMES.join(", ")}.`
@@ -364,6 +368,7 @@ export async function collectAnswers(
   // 2. A starter carries its own parts and its own runtime.
   let starter: string | undefined;
   if (shape === "starter") {
+    if (options.start) throw starterStartConflictError();
     starter = options.starter
       ? oneOf(
           "starter",

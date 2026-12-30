@@ -1320,6 +1320,14 @@ describe("regressions from the first hand test", () => {
     expect(asksToStart(await collectAnswers("bots", { starter: "demo" }, true))).toBe(false);
   });
 
+  it("rejects picking a starter from the interactive menu when --start was passed (#1425)", async () => {
+    prompts.arrowSelect.mockResolvedValueOnce("starter");
+    await expect(collectAnswers("bots", { start: true }, true)).rejects.toThrow(
+      /--start cannot be combined with --starter/,
+    );
+    expect(prompts.arrowSelect).toHaveBeenCalledTimes(1);
+  });
+
   it("the starter menu marks each starter's runtime in plain words", async () => {
     prompts.arrowSelect.mockResolvedValueOnce("starter").mockResolvedValueOnce("demo");
     prompts.arrowText.mockResolvedValueOnce("bots");
