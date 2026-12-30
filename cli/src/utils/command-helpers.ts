@@ -108,7 +108,7 @@ export function rewriteInvalidChoiceMessage(message: string): string {
     /^error: command-argument value '(.*)' is invalid for argument '(.+?)'\. Allowed choices are (.+)\.$/.exec(
       trimmed,
     );
-  if (argMatch && argMatch[1] !== undefined && argMatch[2] && argMatch[3]) {
+  if (argMatch?.[1] !== undefined && argMatch[2] && argMatch[3]) {
     return `error: unknown value '${argMatch[1]}' for ${argMatch[2]}. Use ${formatChoiceList(argMatch[3])}.${suffix}`;
   }
   const optMatch =
