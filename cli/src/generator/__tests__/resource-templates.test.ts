@@ -217,7 +217,7 @@ describe("resource scaffold templates", () => {
         });
       });
 
-      it.each(["5s", "abc", "0", "-1", "1.5", "2147483648"])(
+      it.each(["5s", "abc", "0", "-1", "1.5", "2147483648", "0x1F4", "0b101", "1e3", "+500"])(
         "ignores a poll interval of %s and says so once",
         (value) => {
           const { config, warnings } = readConfig({ WORKER_POLL_INTERVAL: value });

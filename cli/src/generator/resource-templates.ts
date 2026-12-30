@@ -65,8 +65,10 @@ const MAX_SETTING = 2147483647;
 function wholeNumberSetting(name: string, fallback: number, min = 1): number {
   const raw = process.env[name];
   if (!raw) return fallback;
-  const value = Number(raw);
-  if (raw.trim() && Number.isInteger(value) && value >= min && value <= MAX_SETTING) return value;
+  // Number() also reads forms like 0x1F4 and 1e3, so check for plain digits first.
+  const text = raw.trim();
+  const value = Number(text);
+  if (/^\\d+$/.test(text) && value >= min && value <= MAX_SETTING) return value;
   console.warn(\`[Worker] Ignoring \${name}="\${raw}": use a whole number from \${min} to \${MAX_SETTING}. Using \${fallback}.\`);
   return fallback;
 }
