@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { delimiter, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Envelope } from "../../test-support/index.js";
 import { createTempProject, fliskBin, parseEnvelope, runFlisk } from "../../test-support/index.js";
@@ -178,6 +180,69 @@ describe("flisk up container mode exits 2 for arguments the user typed wrong (#4
     expect(status).toBe(2);
   });
 });
+
+describe.skipIf(process.platform === "win32")(
+  "flisk up validates a stack before probing Docker (#1572)",
+  () => {
+    let env: Record<string, string>;
+    let probe: string;
+
+    beforeEach(() => {
+      dir = createTempProject(CONTAINER_PROJECT);
+      // An executable stub guarantees that no test requires or contacts a real Docker daemon,
+      // including on Linux runners that have Docker installed.
+      const dockerDir = createTempProject({ projectJson: null });
+      probe = join(dockerDir, "probe");
+      const docker = join(dockerDir, "docker");
+      writeFileSync(
+        docker,
+        '#!/bin/sh\nprintf "%s\\n" "$*" >> "$FLISK_TEST_DOCKER_PROBE"\nexit 1\n',
+      );
+      chmodSync(docker, 0o755);
+      env = {
+        CLAUDE_CODE_REMOTE: "true",
+        PATH: [dockerDir, process.env.PATH].filter(Boolean).join(delimiter),
+        FLISK_TEST_DOCKER_PROBE: probe,
+      };
+    });
+
+    it.each([{ flags: [] }, { flags: ["--dry-run"] }])(
+      "reports an unknown stack without Docker, with flags $flags",
+      ({ flags }) => {
+        const human = runFlisk(["up", "nope", "--quiet", ...flags], { cwd: dir, env });
+        expect(human.status).toBe(2);
+        expect(human.stderr).toContain('Stack "nope" not found');
+        expect(human.stderr).toContain("Stacks: app");
+        expect(human.stderr).not.toContain("cloud coding-agent sandbox");
+
+        const json = runFlisk(["up", "nope", "--json", ...flags], { cwd: dir, env });
+        expect(json.status).toBe(2);
+        expect(parseEnvelope(json.stdout).errors).toEqual([
+          {
+            code: "STACK_NOT_FOUND",
+            message: 'Stack "nope" not found',
+            suggestions: [
+              "Stacks: app",
+              "Run `flisk stacks` to see available stacks",
+              "Run `flisk stack` to assign resources to a stack",
+            ],
+          },
+        ]);
+        expect(existsSync(probe)).toBe(false);
+      },
+    );
+
+    it("still probes Docker and refuses a known container stack on a cloud host", () => {
+      const result = runFlisk(["up", "app", "--json"], { cwd: dir, env });
+      expect(result.status).toBe(1);
+      expect(parseEnvelope(result.stdout).errors[0]).toMatchObject({
+        code: "HOST_UNSUPPORTED",
+        message: expect.stringContaining("cloud coding-agent sandbox"),
+      });
+      expect(readFileSync(probe, "utf8").trim()).toBe("ps");
+    });
+  },
+);
 
 describe("flisk up --json error shape consistency (#4522)", () => {
   it("creates up errors with guaranteed suggestions array", () => {
