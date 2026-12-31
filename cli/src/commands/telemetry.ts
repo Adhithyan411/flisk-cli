@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 /** `flisk telemetry [on|off]`: shows or changes the answer to the telemetry question. */
 import { Argument, Command } from "commander";
+import { routeUsageErrorsToJson } from "../utils/command-helpers.js";
 import { FliskError, getErrorMessage } from "../utils/errors.js";
 import { createMachineEnvelope, writeMachineError } from "../utils/machine-output.js";
 import {
@@ -12,7 +13,7 @@ import {
   telemetryFile,
 } from "../utils/telemetry.js";
 
-export const telemetryCommand = new Command("telemetry")
+export const telemetryCommand = routeUsageErrorsToJson(new Command("telemetry"))
   .description("Show, turn on or turn off the weekly count of healthy stacks (off by default)")
   .addArgument(new Argument("[state]", "Turn it on or off").choices(["on", "off"]))
   .option("--json", "Print one JSON envelope on stdout", false)
