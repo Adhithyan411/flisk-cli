@@ -92,7 +92,7 @@ export const TOOL_OUTPUT_SCHEMAS = {
     }),
     wait: envelope({
         ok: FLAG,
-        state: { ...TEXT, description: "ready, failed, timeout or unknown-service" },
+        state: { ...TEXT, description: "ready, failed, timeout or unknown-resource" },
         ready: FLAG,
         timeoutSeconds: NUMBER,
         runtime: TEXT,

@@ -146,16 +146,32 @@ describe("waitForServices", () => {
     expect(result.services[0].logs).toEqual(["still compiling"]);
   });
 
-  it("reports an unknown service name without looking at the stack", async () => {
+  it("reports an unknown resource name without looking at the stack", async () => {
     const snapshot = vi.fn();
     const result = await waitForServices([makeResource("api", "backend")], ["typo"], 30, {
       snapshot,
     });
 
-    expect(result.state).toBe("unknown-service");
+    expect(result.state).toBe("unknown-resource");
     expect(result.ready).toBe(false);
     expect(result.unknown).toEqual(["typo"]);
-    expect(result.message).toContain("typo");
+    expect(result.message).toBe('Resource "typo" not found in project.');
+    expect(snapshot).not.toHaveBeenCalled();
+  });
+
+  it("deduplicates repeated unknown resource names and handles multiple unknown names", async () => {
+    const snapshot = vi.fn();
+    const result = await waitForServices(
+      [makeResource("api", "backend")],
+      ["typo", "api", "typo", "ghost"],
+      30,
+      { snapshot },
+    );
+
+    expect(result.state).toBe("unknown-resource");
+    expect(result.ready).toBe(false);
+    expect(result.unknown).toEqual(["typo", "ghost"]);
+    expect(result.message).toBe('Resources not found in project: "typo", "ghost".');
     expect(snapshot).not.toHaveBeenCalled();
   });
 

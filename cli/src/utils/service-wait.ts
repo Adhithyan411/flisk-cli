@@ -7,7 +7,7 @@ import { findUnknownServices } from "./up-only.js";
 import type { ReadinessResult } from "./up-readiness.js";
 import type { UnhealthyLogTail } from "./up-wait.js";
 
-export type ServiceWaitState = "ready" | "failed" | "timeout" | "unknown-service";
+export type ServiceWaitState = "ready" | "failed" | "timeout" | "unknown-resource";
 
 /** One service's state in the single envelope `flisk wait --json` prints. */
 export interface WaitServiceState extends ServiceRuntimeState {
@@ -28,7 +28,7 @@ export interface ServiceWaitOutcome {
   /** Failing and still-starting services, in a stable order. */
   unhealthy: string[];
   failures: WaitFailure[];
-  /** Names that matched no discovered resource, only when `state` is `unknown-service`. */
+  /** Names that matched no discovered resource, only when `state` is `unknown-resource`. */
   unknown?: string[];
   message: string;
 }
@@ -137,7 +137,9 @@ function outcome(
         ? `${formatCount(failures.length, "service")} failed: ${failures.map((failure) => failure.name).join(", ")}`
         : state === "timeout"
           ? `Timed out after ${timeoutSeconds}s waiting for ${formatCount(unhealthy.length, "service")}: ${unhealthy.join(", ")}${snapshotTimedOut ? " (snapshot timed out)" : ""}`
-          : `Unknown service ${unknown.join(", ")}.`;
+          : unknown.length === 1
+            ? `Resource "${unknown[0]}" not found in project.`
+            : `Resources not found in project: ${unknown.map((name) => `"${name}"`).join(", ")}.`;
   return {
     state,
     ready: state === "ready",
@@ -222,9 +224,9 @@ export async function waitForServices(
   timeoutSeconds: number,
   deps: ServiceWaitDeps,
 ): Promise<ServiceWaitOutcome> {
-  const unknown = findUnknownServices([...requested], [...resources]);
+  const unknown = [...new Set(findUnknownServices([...requested], [...resources]))];
   if (unknown.length > 0) {
-    return outcome("unknown-service", { states: {} }, [], [], [], timeoutSeconds, unknown);
+    return outcome("unknown-resource", { states: {} }, [], [], [], timeoutSeconds, unknown);
   }
 
   let selected = selectedResources(resources, requested);

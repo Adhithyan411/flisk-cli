@@ -5,7 +5,7 @@ import { Command, Option } from "commander";
 import { cliInvocation } from "../utils/cli-invocation.js";
 import { createDiscoveryContext } from "../utils/discovery-context.js";
 import { getDeferredResourceNames } from "../utils/doctor-runtime.js";
-import { errorFactories, FliskError, ProcessExitError, runCommand } from "../utils/errors.js";
+import { errorFactories, FliskError, ProcessExitError, runCommand, UNKNOWN_RESOURCE_CODE, } from "../utils/errors.js";
 import { resolveRuntimeTiltPort } from "../utils/host-port-config.js";
 import { createMachineEnvelope, writeMachineError } from "../utils/machine-output.js";
 import { isProcessAlive, nativeServiceStates, readNativeRunState, } from "../utils/native-runtime.js";
@@ -28,8 +28,8 @@ function errorCode(state) {
         return "WAIT_TIMEOUT";
     if (state === "failed")
         return "WAIT_RESOURCE_FAILED";
-    if (state === "unknown-service")
-        return "UNKNOWN_SERVICE";
+    if (state === "unknown-resource")
+        return UNKNOWN_RESOURCE_CODE;
     return "COMMAND_FAILED";
 }
 function printLogTails(result) {
@@ -172,18 +172,23 @@ export const waitCommand = new Command("wait")
             },
         });
         if (options.json) {
-            const unknownError = result.state === "unknown-service"
-                ? errorFactories.unknownServices(result.unknown ?? [], resources.map((r) => r.name))
-                : null;
+            const unknownErrors = result.state === "unknown-resource"
+                ? (result.unknown ?? []).map((name) => errorFactories.unknownResource(name, resources.map((r) => r.name)))
+                : [];
             const errors = result.state === "ready"
                 ? []
-                : [
-                    {
-                        code: errorCode(result.state),
-                        message: unknownError ? unknownError.message : `flisk wait: ${result.message}`,
-                        ...(unknownError ? { suggestions: unknownError.suggestions } : {}),
-                    },
-                ];
+                : result.state === "unknown-resource"
+                    ? unknownErrors.map((err) => ({
+                        code: err.code,
+                        message: err.message,
+                        suggestions: err.suggestions,
+                    }))
+                    : [
+                        {
+                            code: errorCode(result.state),
+                            message: `flisk wait: ${result.message}`,
+                        },
+                    ];
             console.log(JSON.stringify(createMachineEnvelope({
                 ok: result.ready,
                 state: result.state,
@@ -194,9 +199,10 @@ export const waitCommand = new Command("wait")
                 unhealthy: result.unhealthy,
                 ...(result.unknown ? { unknown: result.unknown } : {}),
             }, errors)));
-            if (result.state === "unknown-service") {
-                console.error(unknownError?.message ?? result.message);
-                process.exit(2);
+            if (result.state === "unknown-resource") {
+                for (const err of unknownErrors)
+                    console.error(err.message);
+                process.exit(1);
             }
             if (!result.ready) {
                 console.error(`flisk wait: ${result.message}`);
@@ -205,8 +211,15 @@ export const waitCommand = new Command("wait")
             }
             return result;
         }
-        if (result.state === "unknown-service") {
-            throw errorFactories.unknownServices(result.unknown ?? [], resources.map((resource) => resource.name));
+        if (result.state === "unknown-resource") {
+            const validNames = resources.map((resource) => resource.name);
+            const unknown = result.unknown ?? [];
+            if (unknown.length === 1 && unknown[0] !== undefined) {
+                throw errorFactories.unknownResource(unknown[0], validNames);
+            }
+            const unknownErrors = unknown.map((name) => errorFactories.unknownResource(name, validNames));
+            const suggestions = [...new Set(unknownErrors.flatMap((err) => err.suggestions))];
+            throw new FliskError(unknownErrors.map((err) => err.message).join("\n"), suggestions, 1);
         }
         if (!result.ready) {
             console.error(chalk.red(`flisk wait: ${result.message}`));

@@ -1,0 +1,1 @@
+- `flisk wait` now reports `UNKNOWN_RESOURCE`, `state: "unknown-resource"`, `Resource "<name>" not found in project.`, and exit code 1 for unknown resource names (matching `flisk restart` and `flisk run`), replacing `UNKNOWN_SERVICE`, `state: "unknown-service"`, `Unknown service`, and exit code 2 (#1575).
