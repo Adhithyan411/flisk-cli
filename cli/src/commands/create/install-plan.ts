@@ -6,8 +6,16 @@
  * steps, claims the project folder, then installs and starts what the generators wrote.
  */
 
-import { type StdioOptions, spawn, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from "node:fs";
+import { type ChildProcess, type StdioOptions, spawn, spawnSync } from "node:child_process";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve, win32 } from "node:path";
 import chalk from "chalk";
 import { DEFAULT_BACKEND_LANGUAGE, getBackendLanguage } from "../../backend-languages/registry.js";
@@ -319,6 +327,63 @@ export function installSpawn(
   return { exe: "cmd.exe", args: ["/d", "/s", "/c", `"${line}"`], verbatim: true };
 }
 
+/** Install children started by the current `flisk create`, so SIGINT can stop them (#1427). */
+const installChildren = new Set<ChildProcess>();
+
+function trackInstallChild(child: ChildProcess): void {
+  installChildren.add(child);
+  child.once("close", () => installChildren.delete(child));
+  child.once("error", () => installChildren.delete(child));
+}
+
+/** Stop every install child `flisk create` started. */
+export function stopCreateInstalls(): void {
+  for (const child of installChildren) {
+    child.kill("SIGTERM");
+  }
+  installChildren.clear();
+}
+
+/**
+ * Remove a project `flisk create` left half-installed. A folder create made is deleted; a folder that
+ * was already empty is emptied again so the same `flisk create` command can run.
+ */
+export function discardInterruptedCreate(projectDir: string, createdFolder: boolean): void {
+  if (!existsSync(projectDir)) return;
+  if (createdFolder) {
+    rmSync(projectDir, { recursive: true, force: true });
+    return;
+  }
+  for (const name of readdirSync(projectDir)) {
+    rmSync(join(projectDir, name), { recursive: true, force: true });
+  }
+}
+
+/**
+ * While dependency installation runs, Ctrl+C stops the installers and removes the partial project
+ * so a retry is not blocked by "already exists and is not empty" (#1427).
+ */
+export async function withCreateInstallInterrupt<T>(
+  projectDir: string,
+  createdFolder: boolean,
+  run: () => Promise<T>,
+): Promise<T> {
+  const onSigint = (): void => {
+    stopCreateInstalls();
+    discardInterruptedCreate(projectDir, createdFolder);
+    console.error(
+      `Interrupted during dependency installation. Removed the partial project at ${projectDir}. Run the same flisk create command again.`,
+    );
+    process.exit(130);
+  };
+  process.once("SIGINT", onSigint);
+  try {
+    return await run();
+  } finally {
+    process.removeListener("SIGINT", onSigint);
+  }
+}
+
 /**
  * Runs one service's install without blocking the event loop, so other installs keep going. Resolves with
  * the output on failure; a program that cannot start counts as a failure too.
@@ -336,6 +401,7 @@ function runInstall(
       stdio: ["ignore", "pipe", "pipe"],
       windowsVerbatimArguments: verbatim,
     });
+    trackInstallChild(child);
     // setEncoding decodes across chunk boundaries, so a multi-byte character split between two chunks survives.
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
