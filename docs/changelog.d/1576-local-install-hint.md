@@ -1,0 +1,1 @@
+- `flisk resource --local` now suggests the package manager that runs the generated service, so a Bun backend says `bun install` even when npm is on PATH (#1576).
