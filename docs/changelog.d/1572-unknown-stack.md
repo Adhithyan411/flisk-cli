@@ -1,0 +1,1 @@
+- `flisk up <unknown-stack>` reports the missing stack and exits 2 before checking Docker, including in cloud coding-agent sandboxes (#1572).
