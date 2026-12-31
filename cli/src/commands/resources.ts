@@ -42,6 +42,7 @@ import { applyServiceLocalOverrides } from "../utils/service-local-overrides.js"
 import {
   discoverResourcesWithProblems,
   discoverStackNames,
+  skippedServiceFileErrors,
   skippedServiceFiles,
   stackExists,
 } from "../utils/services.js";
@@ -128,13 +129,16 @@ export function resourcesEnvelope(
     manifest: relativeResourceManifest(projectRoot, resource.configPath),
     ...(resource.config?.enabled === false ? { enabled: false, status: "disabled" } : {}),
   }));
-  return createMachineEnvelope({
-    resources: data,
-    ...skippedServiceFiles(problems, projectRoot),
-    overrides: applyServiceLocalOverrides(
-      discovered.filter((resource) => isNativeService(resource)),
-    ).overrides,
-  });
+  return createMachineEnvelope(
+    {
+      resources: data,
+      ...skippedServiceFiles(problems, projectRoot),
+      overrides: applyServiceLocalOverrides(
+        discovered.filter((resource) => isNativeService(resource)),
+      ).overrides,
+    },
+    skippedServiceFileErrors(problems, projectRoot),
+  );
 }
 
 export async function runResourcesList(options: ListResourcesOptions): Promise<void> {
