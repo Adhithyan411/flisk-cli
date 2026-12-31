@@ -1,0 +1,1 @@
+- `flisk <starter> --no-docker` (for starters other than `demo`) now fails fast with exit code `2` and explains that `--no-docker` is only supported on `flisk demo` (#1424).

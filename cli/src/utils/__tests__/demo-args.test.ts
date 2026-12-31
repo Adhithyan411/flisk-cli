@@ -42,6 +42,19 @@ describe("parseDemoRootOptions", () => {
     expect(options.template).toBe("demo");
     expect(options.templateError).toBeUndefined();
     expect(options.yes).toBe(true);
+    expect(options.noDocker).toBe(true);
+  });
+
+  it("records --no-docker before or after --template (#1424)", () => {
+    expect(parseDemoRootOptions(argv("saas", "--no-docker"))).toMatchObject({
+      template: "saas",
+      noDocker: true,
+    });
+    expect(parseDemoRootOptions(argv("--no-docker", "--template=saas"))).toMatchObject({
+      template: "saas",
+      noDocker: true,
+    });
+    expect(parseDemoRootOptions(argv("saas")).noDocker).toBeUndefined();
   });
 
   it("ignores --template after a subcommand or after --", () => {

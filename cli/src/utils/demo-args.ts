@@ -35,6 +35,8 @@ export interface DemoRootOptions {
   keep: boolean;
   /** Remove the demo folders recorded under ~/.flisk, then exit without starting a demo. */
   reset?: boolean;
+  /** True when `--no-docker` was passed (only supported on `flisk demo`). */
+  noDocker?: boolean;
   help: boolean;
   yes: boolean;
   /** Set when `--template` is missing its name or conflicts with an earlier template selection. */
@@ -86,6 +88,7 @@ export function parseDemoRootOptions(argv: string[]): DemoRootOptions {
     if (name === "-h" || name === "--help") result.help = true;
     else if (name === "--keep") result.keep = true;
     else if (name === "--reset") result.reset = true;
+    else if (name === "--no-docker") result.noDocker = true;
     else if (name === "--yes" || name === "-y") result.yes = true;
     else if (VALUE_OPTIONS.has(name)) {
       let value: string | undefined;

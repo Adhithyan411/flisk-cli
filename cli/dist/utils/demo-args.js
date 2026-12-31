@@ -63,6 +63,8 @@ export function parseDemoRootOptions(argv) {
             result.keep = true;
         else if (name === "--reset")
             result.reset = true;
+        else if (name === "--no-docker")
+            result.noDocker = true;
         else if (name === "--yes" || name === "-y")
             result.yes = true;
         else if (VALUE_OPTIONS.has(name)) {

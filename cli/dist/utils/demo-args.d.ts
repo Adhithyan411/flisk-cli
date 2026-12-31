@@ -9,6 +9,8 @@ export interface DemoRootOptions {
     keep: boolean;
     /** Remove the demo folders recorded under ~/.flisk, then exit without starting a demo. */
     reset?: boolean;
+    /** True when `--no-docker` was passed (only supported on `flisk demo`). */
+    noDocker?: boolean;
     help: boolean;
     yes: boolean;
     /** Set when `--template` is missing its name or conflicts with an earlier template selection. */
