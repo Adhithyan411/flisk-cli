@@ -59,13 +59,14 @@ function isJsonRequested(command) {
 }
 /** Splits Commander's `(Did you mean x?)` line off a usage error message. */
 function splitDidYouMean(message) {
-    const match = /^([\s\S]*?)\n\((Did you mean [^\n]*\?)\)\s*$/.exec(message);
+    const match = /^([\s\S]*?)\n\((Did you mean [^\n]*\?)\)$/.exec(message.trimEnd());
     if (!match?.[1] || !match[2])
         return { message };
     return { message: match[1], didYouMean: match[2] };
 }
+/** Extra advice for an invalid choice, keyed by the whole invocation so two commands of one name stay apart. */
 const INVALID_CHOICE_SUGGESTIONS = {
-    telemetry: ["Run `flisk telemetry` to see whether it is on."],
+    "flisk telemetry": ["Run `flisk telemetry` to see whether it is on."],
 };
 function commandInvocation(command) {
     const names = [];
@@ -89,7 +90,8 @@ function formatOptionFlag(optionFlags) {
     const longFlag = /--[A-Za-z0-9-]+/.exec(optionFlags);
     if (longFlag)
         return longFlag[0];
-    return optionFlags.replace(/\s+[<[].*$/, "").trim();
+    const [flag = optionFlags] = optionFlags.split(/\s+[<[]/);
+    return flag.trim();
 }
 /** Rewrites Commander's invalid-choice error into plain words matching other usage errors. */
 export function rewriteInvalidChoiceMessage(message) {
@@ -138,7 +140,7 @@ export function routeUsageErrorsToJson(command, hint) {
             const invocation = commandInvocation(command);
             const suggestions = [`Run \`${invocation} --help\`.`];
             if (unknown[1].startsWith("unknown value ")) {
-                const extra = INVALID_CHOICE_SUGGESTIONS[command.name()];
+                const extra = INVALID_CHOICE_SUGGESTIONS[invocation];
                 if (extra)
                     suggestions.unshift(...extra);
             }
@@ -173,7 +175,7 @@ export function routeUsageErrorsToJson(command, hint) {
             const isInvalidChoice = err.code === "commander.invalidArgument";
             const invocation = commandInvocation(command);
             const suggestions = isInvalidChoice
-                ? [...(INVALID_CHOICE_SUGGESTIONS[command.name()] ?? []), `Run \`${invocation} --help\`.`]
+                ? [...(INVALID_CHOICE_SUGGESTIONS[invocation] ?? []), `Run \`${invocation} --help\`.`]
                 : [
                     ...(parsed.didYouMean ? [parsed.didYouMean] : []),
                     ...(err.code === "commander.excessArguments" && hint ? [hint] : []),

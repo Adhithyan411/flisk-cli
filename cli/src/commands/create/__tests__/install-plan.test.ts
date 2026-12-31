@@ -289,8 +289,8 @@ describe("installServices", () => {
       expect(fliskError.message).toMatch(/2 of 2 installs did not finish \(web, api\)/);
       const suggestions = fliskError.suggestions.join("\n");
       if (process.platform === "win32") {
-        expect(suggestions).toContain(`pushd ${localApp.name}\\web && `);
-        expect(suggestions).toContain(`pushd ${localApp.name}\\api && `);
+        expect(suggestions).toContain(`cmd /s /c "cd /d ${localApp.name}\\web && `);
+        expect(suggestions).toContain(`cmd /s /c "cd /d ${localApp.name}\\api && `);
       } else {
         expect(suggestions).toContain(`(cd ${localApp.name}/web && `);
         expect(suggestions).toContain(`(cd ${localApp.name}/api && `);
@@ -351,9 +351,9 @@ describe("installServices", () => {
         .map((line) => line.replace(/^Retry [^:]+:\s*/, ""));
       expect(retryCommands).toHaveLength(2);
       if (process.platform === "win32") {
-        expect(retryCommands[0]).toContain(`pushd ${projectName}\\web && `);
+        expect(retryCommands[0]).toContain(`cmd /s /c "cd /d ${projectName}\\web && `);
         expect(retryCommands[0]).toContain('"arg with spaces"');
-        expect(retryCommands[1]).toContain(`pushd ${projectName}\\api && `);
+        expect(retryCommands[1]).toContain(`cmd /s /c "cd /d ${projectName}\\api && `);
         expect(retryCommands[1]).toContain('"arg with spaces"');
       } else {
         expect(retryCommands[0]).toContain(`(cd ${projectName}/web && `);
@@ -361,6 +361,21 @@ describe("installServices", () => {
         expect(retryCommands[1]).toContain(`(cd ${projectName}/api && `);
         expect(retryCommands[1]).toContain("'arg with spaces'");
       }
+
+      // Both lines in one shell, the first install still failing: the second has to start from the same folder.
+      const failing =
+        process.platform === "win32"
+          ? spawnSync("cmd.exe", ["/d", "/s", "/c", `"${retryCommands.join(" & ")}"`], {
+              cwd: dirname(dir),
+              encoding: "utf8",
+              windowsVerbatimArguments: true,
+            })
+          : spawnSync("/bin/sh", ["-c", retryCommands.join("; ")], {
+              cwd: dirname(dir),
+              encoding: "utf8",
+            });
+      expect(failing.stderr).toContain("failed-web");
+      expect(failing.stderr).toContain("failed-api");
 
       writeFileSync(join(dir, "ready"), "");
       const rerun =

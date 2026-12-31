@@ -50,7 +50,9 @@ export function shellWord(word, windows = isWindows()) {
 }
 function formatRetryCommand(projectName, serviceDir, label, windows = isWindows()) {
     const dir = shellWord(retryDirectory(projectName, serviceDir, windows), windows);
-    return windows ? `pushd ${dir} && ${label} && popd` : `(cd ${dir} && ${label})`;
+    // A child shell on Windows, as the subshell is on POSIX: the caller's folder stays put even when the install
+    // fails, and the install's exit code comes through.
+    return windows ? `cmd /s /c "cd /d ${dir} && ${label}"` : `(cd ${dir} && ${label})`;
 }
 /** Advice that fits what the tool actually said, instead of promising a retry can fix it. */
 export function installFailureSuggestions(label, output, projectName, serviceDir, options = {}) {

@@ -234,6 +234,10 @@ describe("usage errors without --json (#4246, #469)", () => {
       "error: option '-r, --runtime <name>' argument '' is invalid. Allowed choices are v1.2, v2, v3.\n",
       "error: unknown value '' for --runtime. Use v1.2, v2, or v3.\n",
     ],
+    [
+      "error: option '-r <name>' argument 'x' is invalid. Allowed choices are v1, v2.\n",
+      "error: unknown value 'x' for -r. Use v1 or v2.\n",
+    ],
   ])("rewrites invalid-choice edge cases cleanly: %s", (input, expected) => {
     expect(rewriteInvalidChoiceMessage(input)).toBe(expected);
   });
