@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { runCommandInProcess } from "../../test-support/run-in-process.js";
 import { createTempProject, type TempProjectSpec } from "../../test-support/temp-project.js";
@@ -202,6 +202,45 @@ describe("resource in a local-processes project (#995)", () => {
     expect(result.stdout).toContain("flisk up app");
     expect(createdManifest(root, "probe-api").command).toBeTypeOf("string");
   });
+
+  it.each([
+    { type: "backend", extra: ["--language", "bun"], manager: "bun" },
+    { type: "backend", extra: [], manager: "bun" },
+    { type: "agent", extra: [], manager: "bun" },
+    { type: "worker", extra: [], manager: "bun" },
+    { type: "mcp", extra: [], manager: "bun" },
+    { type: "backend", extra: ["--language", "node"], manager: "npm" },
+    { type: "frontend", extra: ["--framework", "react"], manager: "npm" },
+  ])(
+    "prints the generated $manager install command for --local $type $extra (#1576)",
+    async ({ type, extra, manager }) => {
+      // Both managers are visible on PATH on every platform; normal host detection prefers npm.
+      // The scaffold itself never executes these files.
+      const root = createTempProject(
+        nativeProjectSpec({
+          files: { "bin/npm": "", "bin/npm.cmd": "", "bin/bun": "", "bin/bun.exe": "" },
+        }),
+      );
+      vi.stubEnv("PATH", `${join(root, "bin")}${delimiter}${process.env.PATH ?? ""}`);
+      try {
+        const result = await runResource(root, [
+          "probe",
+          "--type",
+          type,
+          ...extra,
+          "--local",
+          "--yes",
+        ]);
+        expect(result.status ?? 0).toBe(0);
+        expect(createdManifest(root, "probe").command).toBe(`${manager} run dev`);
+        expect(result.stdout).toMatch(new RegExp(`(?:^|\\n)  ${manager} install\\r?\\n`));
+        expect(result.stdout).not.toContain(`  ${manager === "bun" ? "npm" : "bun"} install`);
+        expect(result.stdout).toContain("flisk up app");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 
   it("prints no warning in a Docker project", async () => {
     const root = createTempProject({
