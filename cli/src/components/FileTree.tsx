@@ -75,6 +75,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
     const isExpanded = defaultExpanded || expandedAncestors.has(node.path);
     const isSelected = selectedPath === node.path;
     const indent = "  ".repeat(depth);
+    const marker = isSelected ? (theme.ascii ? "> " : "\u25B8 ") : "  ";
 
     if (node.type === "directory") {
       return (
@@ -86,6 +87,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
               backgroundColor={isSelected ? theme.selectionBackground : undefined}
             >
               {indent}
+              {marker}
               {expandMarker(theme.ascii, isExpanded)} {node.name}
             </Text>
           </Box>
@@ -105,7 +107,9 @@ export const FileTree: React.FC<FileTreeProps> = ({
           bold={isSelected}
           backgroundColor={isSelected ? theme.selectionBackground : undefined}
         >
-          {indent} {icon} {node.name}
+          {indent}
+          {marker}
+          {icon} {node.name}
         </Text>
         {node.size !== undefined && (
           <Text color={theme.muted} dimColor={theme.dimMuted} bold={theme.boldMuted}>

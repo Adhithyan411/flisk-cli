@@ -174,6 +174,27 @@ describe("FileTree", () => {
     expect(unknownTarget).toContain("orders-api");
     expect(unknownTarget).not.toContain("Dockerfile");
   });
+
+  it("renders a visible selection cursor marker in both Unicode and ASCII modes", () => {
+    const unicodeTheme = createTUITheme(false, { TERM: "xterm-256color", LANG: "en_US.UTF-8" });
+    const unicodeOutput = renderToString(
+      <TUIThemeContext.Provider value={unicodeTheme}>
+        <FileTree nodes={nodes} selectedPath="orders-api/Tiltfile" defaultExpanded />
+      </TUIThemeContext.Provider>,
+    );
+    expect(unicodeOutput).toMatch(/▸\s+.*Tiltfile/);
+    expect(unicodeOutput).not.toMatch(/▸\s+.*Dockerfile/);
+
+    const asciiTheme = createTUITheme(false, { NO_COLOR: "1" });
+    const asciiOutput = renderToString(
+      <TUIThemeContext.Provider value={asciiTheme}>
+        <FileTree nodes={nodes} selectedPath="orders-api/Tiltfile" defaultExpanded />
+      </TUIThemeContext.Provider>,
+    );
+    expect(asciiOutput).toMatch(/>\s+\[T\] Tiltfile/);
+    expect(asciiOutput).not.toMatch(/>\s+\[D\] Dockerfile/);
+    expect([...asciiOutput].every((ch) => ch === "\n" || (ch >= " " && ch <= "~"))).toBe(true);
+  });
 });
 
 describe("findAncestorDirectoryPaths", () => {
