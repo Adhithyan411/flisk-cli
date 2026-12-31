@@ -9,4 +9,4 @@ export { clearMetadataCache, getResourceMetadata, getStackMetadata } from "./ser
 // Stack queries over discovered resources.
 export { discoverStackNames, discoverStacks, getAllStacks, getResourcesForStack, stackExists, } from "./services/stacks.js";
 // Warn-once printing and the `--json` skipped-files envelope.
-export { resetPrintedServiceWarnings, skippedServiceFiles, warnAboutSkippedFiles, } from "./services/warnings.js";
+export { resetPrintedServiceWarnings, skippedServiceFileErrors, skippedServiceFiles, warnAboutSkippedFiles, } from "./services/warnings.js";

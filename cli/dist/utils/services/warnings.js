@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Flisk Landscape contributors
 // SPDX-License-Identifier: MIT
 import { relative, sep } from "node:path";
+import { machineError } from "../machine-output.js";
 import { findProjectRoot } from "../paths.js";
 /**
  * A warn-once warning printer with its own dedup state.
@@ -53,4 +54,16 @@ export function skippedServiceFiles(problems, projectRoot = findProjectRoot()) {
             reason: problem.reason,
         })),
     };
+}
+const SKIPPED_SERVICE_JSON_SUGGESTIONS = [
+    "Fix that service.json",
+    "Check every service.json with: flisk config verify",
+];
+/**
+ * JSON `errors` for service.json files discovery skipped. `resources --json` and `status --json` exit 1 for those
+ * files (#552), so a consumer that reads `errors` must see why (#1574). Empty when nothing was skipped.
+ */
+export function skippedServiceFileErrors(problems, projectRoot = findProjectRoot()) {
+    const skipped = skippedServiceFiles(problems, projectRoot).skipped ?? [];
+    return skipped.map(({ file, reason }) => machineError("CONFIG_INVALID", `skipped ${file}: ${reason}`, SKIPPED_SERVICE_JSON_SUGGESTIONS));
 }

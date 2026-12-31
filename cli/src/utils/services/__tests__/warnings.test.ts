@@ -7,6 +7,7 @@ import {
   createServiceWarnings,
   printServiceWarningOnce,
   resetPrintedServiceWarnings,
+  skippedServiceFileErrors,
   skippedServiceFiles,
   warnAboutSkippedFiles,
 } from "../warnings.js";
@@ -135,5 +136,26 @@ describe("skippedServiceFiles", () => {
   it("keeps the absolute path when there is no project root", () => {
     const result = skippedServiceFiles([skipped("/elsewhere/api/service.json", "bad")], null);
     expect(result.skipped?.[0]?.file).toBe("/elsewhere/api/service.json");
+  });
+});
+
+describe("skippedServiceFileErrors", () => {
+  it("returns no errors when nothing was skipped", () => {
+    expect(skippedServiceFileErrors([], "/project")).toEqual([]);
+  });
+
+  it("names each skipped file so a JSON consumer can see why the command exits 1", () => {
+    expect(
+      skippedServiceFileErrors([skipped("/project/api/service.json", "invalid JSON")], "/project"),
+    ).toEqual([
+      {
+        code: "CONFIG_INVALID",
+        message: "skipped api/service.json: invalid JSON",
+        suggestions: [
+          "Fix that service.json",
+          "Check every service.json with: flisk config verify",
+        ],
+      },
+    ]);
   });
 });
