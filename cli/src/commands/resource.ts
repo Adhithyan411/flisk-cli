@@ -177,7 +177,7 @@ import {
   validateResourceName,
   validateStackName,
 } from "../utils/validation.js";
-import { localPackageManager } from "../utils/which.js";
+import { JS_PACKAGE_MANAGERS, localPackageManager } from "../utils/which.js";
 import { localInstallHint } from "./create/recovery.js";
 import { assertServiceJsonWritable, parseStackResourceConfig } from "./stack/assign.js";
 
@@ -3801,10 +3801,15 @@ This file contains the resource configuration for Flisk.
       // with; non-JS --local languages drop the Docker-only note because local runs require installing
       // dependencies on the host (#109), while container scaffolds keep the full hint.
       const rawInstallHint = backendLanguage?.installHint ?? "bun install";
+      const manager = JS_PACKAGE_MANAGERS.find(
+        (candidate) =>
+          typeof serviceJson.command === "string" &&
+          serviceJson.command.startsWith(`${candidate} `),
+      );
       const installHint =
         options.local &&
         (resourceType === "frontend" || tasks.some((task) => task.filename === "package.json"))
-          ? `${localPackageManager()} install`
+          ? `${manager ?? localPackageManager()} install`
           : options.local
             ? localInstallHint(rawInstallHint)
             : rawInstallHint;
