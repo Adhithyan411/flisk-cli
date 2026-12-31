@@ -49,6 +49,8 @@ Choose only one output mode for `flisk networks`: `--raw`, `--json` or `--json-l
 
 `flisk distribute status --init` requires at least one app in the resulting distribution. If there are none, it exits with status 1 and writes nothing, including with `--dry-run` or `--reset`. Create a resource with `flisk resource <name>` first. `--merge` and its `--force` alias still preserve existing app entries when no new resources are discovered.
 
+`flisk resource --local` suggests the package manager used by the generated local service (for example, `bun install` for a service with `command: "bun run dev"`).
+
 New agents using the file checkpoint store ignore the default `.agent-state/` folder, including agents created without `--local` and later run as local processes. Registering an existing resource preserves its custom `.gitignore`.
 
 When Flisk completes missing or empty generated values in an existing project `.env`, it restricts the file to owner read/write permissions (`0600`) before writing them. Existing non-empty values are preserved. If the file already needs no completion, its contents and permissions are left alone.
