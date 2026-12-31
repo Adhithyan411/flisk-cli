@@ -12,6 +12,7 @@ import type { FrontendFrameworkOptions, FrontendFrameworkProvider } from "./type
 const NEXT_CONFIG = `// FLISK_BASE_PATH is set by flisk up (the route this app is served under, for example /web). On the host it is unset,
 // so \`next dev\` serves from the root.
 const basePath = process.env.FLISK_BASE_PATH ?? '';
+const escapedBasePath = basePath.replace(/[.*+?^$\{}()|[\\]\\\\]/g, '\\\\$&');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -20,6 +21,14 @@ const nextConfig = {
   trailingSlash: true,
   output: 'standalone',
   reactStrictMode: true,
+  // Flisk probes the health route every 2 s; ignore only that route so browser requests (including /) stay logged.
+  logging: {
+    incomingRequests: {
+      ignore: basePath
+        ? [/^\\/health\\/?$/, new RegExp(\`^\${escapedBasePath}/health/?$\`)]
+        : [/^\\/health\\/?$/],
+    },
+  },
 };
 
 export default nextConfig;

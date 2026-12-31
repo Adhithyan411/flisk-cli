@@ -157,7 +157,7 @@ describe("applyLocalScaffold", () => {
     expect(scripts).not.toHaveProperty("prebuild");
   });
 
-  it("a server framework keeps its own dev script and probes the root on the host", () => {
+  it("a server framework keeps its own dev script and probes /health/ on the host (#1540)", () => {
     const tasks = scaffold();
     contentOf(tasks, "service.json").healthCheckPath = "/web/health";
     applyLocalScaffold({
@@ -168,7 +168,7 @@ describe("applyLocalScaffold", () => {
       frontendFramework: FRONTEND_FRAMEWORKS.next,
     });
     expect(tasks.some((task) => task.filename === "vite.config.ts")).toBe(false);
-    expect(contentOf(tasks, "service.json").healthCheckPath).toBe("/");
+    expect(contentOf(tasks, "service.json").healthCheckPath).toBe("/health/");
   });
 
   it("a language that owns its runtime runs its own dev command", () => {
