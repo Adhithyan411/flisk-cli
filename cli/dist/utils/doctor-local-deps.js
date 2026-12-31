@@ -8,6 +8,7 @@ import { byCodeUnit } from "./compare.js";
 import { shellQuote } from "./native-container.js";
 import { declaresCommand } from "./native-service.js";
 import { findProjectRoot } from "./paths.js";
+import { isPythonService, venvInstallCommand } from "./python-venv.js";
 import { discoverResourcesFromRoot } from "./services.js";
 import { JS_PACKAGE_MANAGERS } from "./which.js";
 /** The install hint of a language without the "# optional: Docker builds the image" note. */
@@ -26,12 +27,11 @@ function jsInstallCommand(resource, language) {
 }
 /** The dependency directory and exact command for one local service, or null when the language needs none locally. */
 function dependencyKind(resource, exists) {
+    if (isPythonService(resource, exists)) {
+        return { dir: ".venv", installCommand: venvInstallCommand() };
+    }
     const raw = resource.config?.language;
     const language = typeof raw === "string" ? raw.trim().toLowerCase() : undefined;
-    if (language === "python") {
-        const pip = installCommandOf("python").replace(/^pip\b/, ".venv/bin/pip");
-        return { dir: ".venv", installCommand: `python3 -m venv .venv && ${pip}` };
-    }
     if (language === "node" || language === "bun") {
         return { dir: "node_modules", installCommand: jsInstallCommand(resource, language) };
     }
@@ -40,11 +40,6 @@ function dependencyKind(resource, exists) {
     // A hand-written service.json need not name a language: the files it holds say what its command imports.
     if (exists(join(resource.path, "package.json"))) {
         return { dir: "node_modules", installCommand: jsInstallCommand(resource, "node") };
-    }
-    if (exists(join(resource.path, "pyproject.toml")) ||
-        exists(join(resource.path, "requirements.txt"))) {
-        const pip = installCommandOf("python").replace(/^pip\b/, ".venv/bin/pip");
-        return { dir: ".venv", installCommand: `python3 -m venv .venv && ${pip}` };
     }
     return null;
 }

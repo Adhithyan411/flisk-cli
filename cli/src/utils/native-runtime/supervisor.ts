@@ -6,6 +6,7 @@ import { clearMigratorOutputs } from "../migrator-output.js";
 import { removeNativeContainers } from "../native-container.js";
 import { latestNativeRunId, maxNativeLogSeq, NativeLogWriter } from "../native-log.js";
 import { type ProcessStartTimeReader, processStartTime } from "../process-identity.js";
+import { withVenvPath } from "../python-venv.js";
 import { createEnvRedactor, OUTPUT_WITHHELD, secretValuesFromEnv } from "../secret-redaction.js";
 import {
   classifyDockerStartupError,
@@ -509,7 +510,7 @@ export class NativeSupervisor {
     const shell = shellInvocation(plan.command);
     const child = spawn(shell.file, shell.args, {
       cwd: plan.cwd,
-      env: { ...(this.baseEnv ?? process.env), ...plan.env },
+      env: withVenvPath({ ...(this.baseEnv ?? process.env), ...plan.env }, plan.venvBin),
       windowsVerbatimArguments: shell.windowsVerbatimArguments,
       // Its own process group, so a stop reaches what the shell started too, and a Ctrl+C in the terminal reaches only
       // `flisk up`, which then stops the services in order. Not on Windows: see detachesServices.

@@ -20,6 +20,8 @@ export interface NativeServicePlan {
     port?: number;
     /** The service's own environment (`env` from service.json, expanded, then `params`/`envVars` literally) plus PORT. The process also inherits the shell's. */
     env: Record<string, string>;
+    /** The programs of the service's `.venv`, first on the PATH of its processes. */
+    venvBin?: string;
     /** Raw unexpanded env map from service.json, preserved so ${migrator:KEY} can be resolved at runtime. */
     rawEnv?: Record<string, string>;
     dependsOn: string[];
@@ -106,7 +108,7 @@ export declare function planNativeRun(selected: readonly DiscoveredResource[], v
  */
 export declare function resolvePlanLateValues(plan: NativeServicePlan, outputsRecord: Readonly<Record<string, Record<string, string>>>, baseEnv: Readonly<Record<string, string | undefined>>): void;
 /**
- * Services whose command starts a program that is not on PATH, including programs started by a package-manager
+ * Services whose command starts a program that is neither on PATH nor in the service's `.venv`, including programs started by a package-manager
  * script one level into the service's own package.json (#4680). A relative path such as ./bin/api is checked in the
  * service directory. `script` is set when the program came from a `scripts.<name>` entry; such a program may also
  * come from node_modules/.bin, and `install` is set when the service's dependencies are not installed yet (#474).

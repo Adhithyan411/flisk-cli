@@ -30,6 +30,7 @@ import {
   programsForServiceCommand,
 } from "../package-script-programs.js";
 import { findProjectRoot } from "../paths.js";
+import { venvBinDir } from "../python-venv.js";
 import {
   healthCheckPathOf,
   isHealthCheckDisabled,
@@ -65,6 +66,8 @@ export interface NativeServicePlan {
   port?: number;
   /** The service's own environment (`env` from service.json, expanded, then `params`/`envVars` literally) plus PORT. The process also inherits the shell's. */
   env: Record<string, string>;
+  /** The programs of the service's `.venv`, first on the PATH of its processes. */
+  venvBin?: string;
   /** Raw unexpanded env map from service.json, preserved so ${migrator:KEY} can be resolved at runtime. */
   rawEnv?: Record<string, string>;
   dependsOn: string[];
@@ -392,6 +395,7 @@ export function planNativeRun(
       containerName && probe?.kind === "command"
         ? { kind: "command" as const, command: ["docker", "exec", containerName, ...probe.command] }
         : probe;
+    const venvBin = containerName ? undefined : venvBinDir(resource, root);
     // A one-shot job with no port (every migrator, and a "restart": "no" process that serves nothing) is ready once it exits 0.
     // A "restart": "no" service with a port is ready once it exits 0 too, or via its port or health check while it keeps running (#5120).
     return {
@@ -400,6 +404,7 @@ export function planNativeRun(
       cwd: resource.path,
       port,
       env,
+      ...(venvBin ? { venvBin } : {}),
       ...(Object.keys(rawEnv).length > 0 ? { rawEnv } : {}),
       dependsOn: [...new Set(dependsOn)],
       ...(healthyDeps.length > 0 ? { healthyDeps: [...new Set(healthyDeps)] } : {}),
@@ -491,7 +496,7 @@ export function resolvePlanLateValues(
 }
 
 /**
- * Services whose command starts a program that is not on PATH, including programs started by a package-manager
+ * Services whose command starts a program that is neither on PATH nor in the service's `.venv`, including programs started by a package-manager
  * script one level into the service's own package.json (#4680). A relative path such as ./bin/api is checked in the
  * service directory. `script` is set when the program came from a `scripts.<name>` entry; such a program may also
  * come from node_modules/.bin, and `install` is set when the service's dependencies are not installed yet (#474).
@@ -503,10 +508,10 @@ export function findMissingPrograms(
   readFile?: (path: string) => string,
 ): Array<{ name: string; program: string; script?: string; install?: string }> {
   const missing: Array<{ name: string; program: string; script?: string; install?: string }> = [];
-  const isMissing = (program: string, cwd: string): boolean =>
+  const isMissing = (program: string, { cwd, venvBin }: NativeServicePlan): boolean =>
     !(program.includes("/")
       ? exists(isAbsolute(program) ? program : join(cwd, program))
-      : Boolean(find(program)));
+      : Boolean((venvBin && findOnPath(program, venvBin)) || find(program)));
   for (const plan of plans) {
     const leading = leadingProgram(plan.command);
     if (!leading) continue;
@@ -514,7 +519,7 @@ export function findMissingPrograms(
     // After a `cd`, a relative path — or a bare name on a relative PATH entry — belongs to the directory the shell
     // moved to, which this preflight does not know; leave it for the shell rather than report a program that runs.
     if (moved && (program.includes("/") || pathHasRelativeEntry())) continue;
-    if (isMissing(program, plan.cwd)) {
+    if (isMissing(program, plan)) {
       missing.push({ name: plan.name, program });
       continue;
     }
@@ -525,7 +530,7 @@ export function findMissingPrograms(
       plan.command,
       readFile,
     )) {
-      if (script === undefined || !isMissing(scriptProgram, plan.cwd)) continue;
+      if (script === undefined || !isMissing(scriptProgram, plan)) continue;
       if (hasLocalBin(plan.cwd, scriptProgram, exists)) continue;
       const install = pendingInstall(plan.cwd, plan.command, exists, readFile);
       missing.push({

@@ -13,6 +13,7 @@ import { dockerRunArgs, dockerRunLine, isNativeContainerService, isNonHttpNative
 import { paramsOf } from "../native-service.js";
 import { hasLocalBin, pendingInstall, programsForServiceCommand, } from "../package-script-programs.js";
 import { findProjectRoot } from "../paths.js";
+import { venvBinDir } from "../python-venv.js";
 import { healthCheckPathOf, isHealthCheckDisabled, isHealthCheckOptional, parseHealthCheckConfig, } from "../service-manifest.js";
 import { findOnPath } from "../which.js";
 import { leadingProgram, pathHasRelativeEntry } from "./preflight.js";
@@ -291,6 +292,7 @@ export function planNativeRun(selected, vars = process.env, projectRoot, project
         const readiness = containerName && probe?.kind === "command"
             ? { kind: "command", command: ["docker", "exec", containerName, ...probe.command] }
             : probe;
+        const venvBin = containerName ? undefined : venvBinDir(resource, root);
         // A one-shot job with no port (every migrator, and a "restart": "no" process that serves nothing) is ready once it exits 0.
         // A "restart": "no" service with a port is ready once it exits 0 too, or via its port or health check while it keeps running (#5120).
         return {
@@ -299,6 +301,7 @@ export function planNativeRun(selected, vars = process.env, projectRoot, project
             cwd: resource.path,
             port,
             env,
+            ...(venvBin ? { venvBin } : {}),
             ...(Object.keys(rawEnv).length > 0 ? { rawEnv } : {}),
             dependsOn: [...new Set(dependsOn)],
             ...(healthyDeps.length > 0 ? { healthyDeps: [...new Set(healthyDeps)] } : {}),
@@ -379,16 +382,16 @@ export function resolvePlanLateValues(plan, outputsRecord, baseEnv) {
     }
 }
 /**
- * Services whose command starts a program that is not on PATH, including programs started by a package-manager
+ * Services whose command starts a program that is neither on PATH nor in the service's `.venv`, including programs started by a package-manager
  * script one level into the service's own package.json (#4680). A relative path such as ./bin/api is checked in the
  * service directory. `script` is set when the program came from a `scripts.<name>` entry; such a program may also
  * come from node_modules/.bin, and `install` is set when the service's dependencies are not installed yet (#474).
  */
 export function findMissingPrograms(plans, find = findOnPath, exists = existsSync, readFile) {
     const missing = [];
-    const isMissing = (program, cwd) => !(program.includes("/")
+    const isMissing = (program, { cwd, venvBin }) => !(program.includes("/")
         ? exists(isAbsolute(program) ? program : join(cwd, program))
-        : Boolean(find(program)));
+        : Boolean((venvBin && findOnPath(program, venvBin)) || find(program)));
     for (const plan of plans) {
         const leading = leadingProgram(plan.command);
         if (!leading)
@@ -398,7 +401,7 @@ export function findMissingPrograms(plans, find = findOnPath, exists = existsSyn
         // moved to, which this preflight does not know; leave it for the shell rather than report a program that runs.
         if (moved && (program.includes("/") || pathHasRelativeEntry()))
             continue;
-        if (isMissing(program, plan.cwd)) {
+        if (isMissing(program, plan)) {
             missing.push({ name: plan.name, program });
             continue;
         }
@@ -406,7 +409,7 @@ export function findMissingPrograms(plans, find = findOnPath, exists = existsSyn
         if (moved)
             continue;
         for (const { program: scriptProgram, script } of programsForServiceCommand(plan.cwd, plan.command, readFile)) {
-            if (script === undefined || !isMissing(scriptProgram, plan.cwd))
+            if (script === undefined || !isMissing(scriptProgram, plan))
                 continue;
             if (hasLocalBin(plan.cwd, scriptProgram, exists))
                 continue;

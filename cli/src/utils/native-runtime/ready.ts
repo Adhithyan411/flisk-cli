@@ -3,6 +3,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { connect } from "node:net";
 import { commandProgram } from "../native-service.js";
+import { withVenvPath } from "../python-venv.js";
 import { findOnPath } from "../which.js";
 import type { NativeServicePlan } from "./plan.js";
 
@@ -174,9 +175,12 @@ export function notReadyReason(plan: NativeServicePlan, lastFailedStatus?: numbe
  * Whether a program is on the PATH the service itself runs with (its own `PATH` from service.json or the .env, else
  * this process's). The shell that runs the command looks there, not in the flisk process's PATH (#116).
  */
-export function serviceOnPath(plan: Pick<NativeServicePlan, "env">): (program: string) => boolean {
+export function serviceOnPath(
+  plan: Pick<NativeServicePlan, "env" | "venvBin">,
+): (program: string) => boolean {
   const pathEnv = plan.env.PATH ?? plan.env.Path ?? process.env.PATH ?? process.env.Path ?? "";
-  return (program) => findOnPath(program, pathEnv) !== null;
+  const env = withVenvPath({ PATH: pathEnv }, plan.venvBin);
+  return (program) => findOnPath(program, env.PATH) !== null;
 }
 
 /**
@@ -231,14 +235,14 @@ export function startFailureReason(
 /** Runs a `healthCheck.command` once from the service folder with its env; true when it exits 0. */
 function readinessCommandPasses(
   command: readonly string[],
-  plan: Partial<Pick<NativeServicePlan, "cwd" | "env">>,
+  plan: Partial<Pick<NativeServicePlan, "cwd" | "env" | "venvBin">>,
 ): Promise<boolean> {
   const [file, ...args] = command;
   if (!file) return Promise.resolve(false);
   return new Promise((resolve) => {
     const child = spawn(file, args, {
       cwd: plan.cwd,
-      env: { ...process.env, ...(plan.env ?? {}) },
+      env: withVenvPath({ ...process.env, ...(plan.env ?? {}) }, plan.venvBin),
       stdio: "ignore",
       windowsHide: true,
     });

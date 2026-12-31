@@ -14,6 +14,9 @@ import {
 import { createDoctorReport } from "../doctor-report.js";
 
 const ROOT = "/work/project";
+const windows = process.platform === "win32";
+const python = windows ? "py" : "python3";
+const pip = windows ? ".venv\\Scripts\\pip" : ".venv/bin/pip";
 
 function native(
   name: string,
@@ -71,8 +74,8 @@ describe("findMissingLocalServiceDeps", () => {
       path: "services/py-api",
       missing: ".venv",
     });
-    expect(findings[0]?.installCommand).toContain("python3 -m venv .venv");
-    expect(findings[0]?.installCommand).toContain('pip install -e ".[dev]"');
+    expect(findings[0]?.installCommand).toContain(`${python} -m venv .venv`);
+    expect(findings[0]?.installCommand).toContain(`${pip} install -e ".[dev]"`);
   });
 
   it("accepts a hoisted dependency directory at the project root", () => {
@@ -123,9 +126,9 @@ describe("checkLocalServiceDependencies", () => {
     expect(result.didPass).toBe(false);
     expect(result.message.split("\n")).toHaveLength(2);
     expect(result.message).toContain("api: missing node_modules - run `npm install`");
-    expect(result.message).toContain("worker: missing .venv - run `python3 -m venv .venv");
+    expect(result.message).toContain(`worker: missing .venv - run \`${python} -m venv .venv`);
     expect(result.fix).toContain("cd services/api && npm install");
-    expect(result.fix).toContain("cd services/worker && python3 -m venv .venv");
+    expect(result.fix).toContain(`cd services/worker && ${python} -m venv .venv`);
     expect(result.observed).toMatchObject({ kind: "local-service-deps" });
   });
 

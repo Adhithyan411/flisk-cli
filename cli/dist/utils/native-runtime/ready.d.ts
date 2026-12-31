@@ -43,7 +43,7 @@ export declare function notReadyReason(plan: NativeServicePlan, lastFailedStatus
  * Whether a program is on the PATH the service itself runs with (its own `PATH` from service.json or the .env, else
  * this process's). The shell that runs the command looks there, not in the flisk process's PATH (#116).
  */
-export declare function serviceOnPath(plan: Pick<NativeServicePlan, "env">): (program: string) => boolean;
+export declare function serviceOnPath(plan: Pick<NativeServicePlan, "env" | "venvBin">): (program: string) => boolean;
 /**
  * Why a service that gave up never became ready. Exit code 127 is the shell's "command not found": name the
  * program the service runs so the person sees what to install instead of a generic "kept exiting" (#4678).

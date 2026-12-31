@@ -3,6 +3,7 @@
 import { spawn } from "node:child_process";
 import { connect } from "node:net";
 import { commandProgram } from "../native-service.js";
+import { withVenvPath } from "../python-venv.js";
 import { findOnPath } from "../which.js";
 /**
  * The readiness seam of the native runtime: how a local process proves it is up (its health URL, its port,
@@ -154,7 +155,8 @@ export function notReadyReason(plan, lastFailedStatus) {
  */
 export function serviceOnPath(plan) {
     const pathEnv = plan.env.PATH ?? plan.env.Path ?? process.env.PATH ?? process.env.Path ?? "";
-    return (program) => findOnPath(program, pathEnv) !== null;
+    const env = withVenvPath({ PATH: pathEnv }, plan.venvBin);
+    return (program) => findOnPath(program, env.PATH) !== null;
 }
 /**
  * Why a service that gave up never became ready. Exit code 127 is the shell's "command not found": name the
@@ -202,7 +204,7 @@ function readinessCommandPasses(command, plan) {
     return new Promise((resolve) => {
         const child = spawn(file, args, {
             cwd: plan.cwd,
-            env: { ...process.env, ...(plan.env ?? {}) },
+            env: withVenvPath({ ...process.env, ...(plan.env ?? {}) }, plan.venvBin),
             stdio: "ignore",
             windowsHide: true,
         });
