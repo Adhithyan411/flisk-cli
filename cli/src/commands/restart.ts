@@ -4,6 +4,7 @@ import chalk from "chalk";
 import { Command, Option } from "commander";
 import { isTiltfileOrchestration } from "../generator/project-config.js";
 import type { DiscoveredResource } from "../types/index.js";
+import { byCodeUnit } from "../utils/compare.js";
 import { STANDARD_PORTS } from "../utils/constants.js";
 import {
   collectSidecarDependents,
@@ -40,7 +41,28 @@ import { addProjectOption, resolveCommandProject } from "../utils/project-resolu
 import { isTiltAvailable, runTilt } from "../utils/tilt.js";
 import { isTiltConnectionFailure } from "../utils/tilt-logs.js";
 import { tiltUnreachableMessage } from "../utils/tilt-unreachable-message.js";
+import { resolveOnlySelection } from "../utils/up-only.js";
 import { isValidPort } from "../utils/validation.js";
+
+function restartSuggestion(
+  root: string,
+  resources: readonly DiscoveredResource[],
+  requested: string,
+): string {
+  const run = readNativeRunState(root);
+  if (!run) return "Check the current services with: flisk status";
+  // Name dependencies too: up filters profiled dependencies unless explicitly
+  // named, while --profile would also start unrelated services.
+  const { selected } = resolveOnlySelection(
+    [...Object.keys(run.services), requested],
+    [...resources],
+  );
+  const names = selected
+    .map(({ name }) => name)
+    .sort(byCodeUnit)
+    .map(shellQuote);
+  return `Restart these services with: flisk down && flisk up --only ${names.join(" ")}`;
+}
 
 /**
  * The error when no `flisk up` supervises this project's local processes: restart asks that run for the
@@ -330,9 +352,7 @@ export const restartCommand = addProjectOption(new Command("restart"), "restart"
           outcome.reason === `"${resourceName}" is not part of this run`
         ) {
           const message = `${resourceName} was not started in this run.`;
-          const suggestions = [
-            `Stop this run and start the service with: flisk down && flisk up --only ${shellQuote(resourceName)}`,
-          ];
+          const suggestions = [restartSuggestion(root, discovery.resources, resourceName)];
           if (options.json) {
             console.log(
               JSON.stringify(

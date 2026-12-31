@@ -346,9 +346,31 @@ describe("restart command unit tests", () => {
     });
   });
 
-  it("reports a service outside the run with a start command and no previous logs", async () => {
+  it("does not suggest stopping services when the run state has disappeared", async () => {
     discovery.createDiscoveryContext.mockReturnValue({
-      resources: [{ name: "api", config: { appName: "api", command: "node api.js" } }],
+      resources: [{ name: "api", config: { command: "node api.js" } }],
+    });
+    nativeRuntime.requestNativeRestart.mockResolvedValue({
+      state: "failed",
+      reason: '"api" is not part of this run',
+    });
+    const { stderr } = await runRestart(["api"]);
+    expect(stderr).toContain("flisk status");
+    expect(stderr).not.toContain("flisk down");
+  });
+
+  it("keeps a narrowed run when adding a default service in text and JSON", async () => {
+    discovery.createDiscoveryContext.mockReturnValue({
+      resources: [
+        { name: "api", config: { command: "node api.js" } },
+        { name: "web", config: { command: "node web.js" } },
+        { name: "unused", config: { command: "node unused.js" } },
+      ],
+    });
+    nativeRuntime.readNativeRunState.mockReturnValue({
+      pid: 9001,
+      startedAt: new Date().toISOString(),
+      services: { web: { pid: 101 } },
     });
     nativeRuntime.requestNativeRestart.mockResolvedValue({
       state: "failed",
@@ -358,9 +380,66 @@ describe("restart command unit tests", () => {
     const { stderr, exitCode } = await runRestart(["api"]);
     expect(exitCode).toBe(1);
     expect(stderr).toContain("api was not started in this run");
-    expect(stderr).toContain("flisk down && flisk up --only api");
+    const suggestion = "Restart these services with: flisk down && flisk up --only api web";
+    expect(stderr).toContain(suggestion);
+    expect(stderr).not.toContain("unused");
     expect(stderr).not.toContain("did not come back");
+
+    const result = await runRestart(["api", "--json"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.envelope?.errors[0]).toMatchObject({
+      code: "SERVICE_NOT_IN_RUN",
+      suggestions: [suggestion],
+    });
   });
+
+  it.each([
+    { profiles: ["dev"], dependsOn: [], names: "api dashboard web" },
+    { profiles: ["dev", "admin"], dependsOn: ["db"], names: "api dashboard db web" },
+    { profiles: [], dependsOn: ["worker"], names: "api dashboard db web worker" },
+  ])(
+    "includes required services without starting unrelated profile members: $names",
+    async ({ profiles, dependsOn, names }) => {
+      discovery.createDiscoveryContext.mockReturnValue({
+        resources: [
+          { name: "api", config: { command: "node api.js", profiles, dependsOn } },
+          { name: "web", config: { command: "node web.js" } },
+          { name: "dashboard", config: { command: "node dashboard.js", profiles: ["admin"] } },
+          // Enabling dev also starts worker, which pulls in db. The data profile
+          // brings in a second service with a dependency of its own.
+          {
+            name: "worker",
+            config: { command: "node worker.js", profiles: ["dev"], dependsOn: ["db"] },
+          },
+          { name: "db", config: { command: "node db.js", profiles: ["data"] } },
+          {
+            name: "sync",
+            config: { command: "node sync.js", profiles: ["data"], dependsOn: ["cache"] },
+          },
+          { name: "cache", config: { command: "node cache.js", profiles: ["cache"] } },
+          { name: "unused", config: { command: "node unused.js", profiles: ["extra"] } },
+        ],
+      });
+      nativeRuntime.readNativeRunState.mockReturnValue({
+        pid: 9001,
+        startedAt: new Date().toISOString(),
+        services: { web: { pid: 101 }, dashboard: { pid: 102 } },
+      });
+      nativeRuntime.requestNativeRestart.mockResolvedValue({
+        state: "failed",
+        reason: '"api" is not part of this run',
+      });
+
+      const suggestion = `Restart these services with: flisk down && flisk up --only ${names}`;
+      const { stderr } = await runRestart(["api"]);
+      expect(stderr).toContain(suggestion);
+      const { envelope } = await runRestart(["api", "--json"]);
+      expect(envelope?.errors[0]).toMatchObject({
+        code: "SERVICE_NOT_IN_RUN",
+        suggestions: [suggestion],
+      });
+    },
+  );
 
   it("returns the supervised restart with runtime: native in --json mode", async () => {
     discovery.createDiscoveryContext.mockReturnValue({

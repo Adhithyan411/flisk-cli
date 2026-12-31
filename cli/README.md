@@ -28,6 +28,7 @@ Cloned starters keep their source remote as `upstream`, leaving `origin` availab
 | `flisk stacks --services` | See which resources belong to each stack. |
 | `flisk resources --ports` | Check resource assignments and port mappings. |
 | `flisk up api` | Start services in the `api` stack. |
+| `flisk restart api` | Restart a running service. If you added it after starting a local process project, the suggested `flisk down && flisk up --only …` command lists the current services, the new service and their dependencies. |
 | `flisk status` | Check the current stack and service state. |
 | `flisk open --print` | Print the first ready frontend URL without opening a browser. |
 | `flisk open web2` | Open the `web2` frontend instead of the first ready one. |
