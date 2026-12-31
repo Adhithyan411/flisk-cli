@@ -105,6 +105,7 @@ describe("up pipeline step order (#4862)", () => {
       "project-root",
       "platform-gate",
       "env-file",
+      "stack-argument-gate",
       "host-gate",
       "docker-maintenance",
       "disk-guard",

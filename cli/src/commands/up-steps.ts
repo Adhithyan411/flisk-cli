@@ -1816,6 +1816,38 @@ function upEnvFile(run: UpRun): void {
   }
 }
 
+/**
+ * Refuse an unknown explicit container stack before Docker is probed (#1572).
+ * Native stacks have already been checked, and dry runs retain their normal discovery
+ * and selection path (including the warning for repositories not cloned yet).
+ */
+function upStackArgumentGate(run: UpRun): void {
+  if (!run.stackName || !run.envFileRoot) return;
+  let discovered: ReturnType<typeof discoverResourcesWithProblems>;
+  try {
+    // Reuses the discovery cache populated by the native-runtime check.
+    discovered = discoverResourcesWithProblems(run.envFileRoot);
+  } catch {
+    // Leave unreadable projects to the normal discovery/error checks.
+    return;
+  }
+  const { resources, problems } = discovered;
+  // Incomplete discovery cannot prove that the named stack is absent. In an empty
+  // project with --only, containerSelectionArgs reports NO_RESOURCES rather than a typo.
+  if (problems.length > 0) return;
+  if (resources.length === 0 && run.options.only && !isTiltfileOrchestration(run.envFileRoot)) {
+    return;
+  }
+  if (!stackExists(run.stackName, resources)) {
+    run.failError(
+      unknownStackError(
+        run.stackName,
+        discoverStacks(resources).map((s) => s.name),
+      ),
+    );
+  }
+}
+
 /** A container host without a reachable Docker, or a WebContainer, cannot run the container path. */
 async function upHostGate(run: UpRun): Promise<void> {
   const hostRefusal = run.options.dryRun ? null : await hostUpRefusal();
@@ -3288,6 +3320,7 @@ export const upSteps: readonly UpStep[] = [
   { name: "project-root", run: upRequireProject },
   { name: "platform-gate", run: upPlatformGate },
   { name: "env-file", run: upEnvFile },
+  { name: "stack-argument-gate", guard: isRealRun, run: upStackArgumentGate },
   { name: "host-gate", run: upHostGate },
   { name: "docker-maintenance", guard: isRealRun, run: upDockerMaintenance },
   { name: "disk-guard", run: upDiskGuard },

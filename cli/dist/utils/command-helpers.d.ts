@@ -3,6 +3,8 @@ import type { ValidationResult } from "../types/index.js";
 export declare const YES_OPTION_FLAGS = "-y, --yes";
 export declare const YES_OPTION_DESCRIPTION = "Skip prompts and confirmations; use defaults";
 export declare const NO_POSITIONAL_HINTS: Readonly<Record<string, string>>;
+/** Rewrites Commander's invalid-choice error into plain words matching other usage errors. */
+export declare function rewriteInvalidChoiceMessage(message: string): string;
 /**
  * Routes a command's usage errors (unknown option or command, missing argument or option
  * value, excess arguments) to the `{schemaVersion, data: null, errors}` envelope on stdout when

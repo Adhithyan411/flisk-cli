@@ -11,8 +11,25 @@ export interface GeneratedService {
 export declare function localInstallHint(hint: string): string;
 /** The last lines of a failed command's output, in the order the tool printed them. */
 export declare function commandFailureTail(output: string, maxLines?: number): string;
+/** One local service install that failed, with its trimmed error output. */
+export interface FailedLocalInstall {
+    label: string;
+    output: string;
+    serviceDir: string;
+}
+/** Quotes a shell argument for POSIX sh or Windows cmd.exe when it contains special characters. */
+export declare function shellWord(word: string, windows?: boolean): string;
 /** Advice that fits what the tool actually said, instead of promising a retry can fix it. */
-export declare function installFailureSuggestions(label: string, output: string, projectName: string, serviceDir: string): string[];
+export declare function installFailureSuggestions(label: string, output: string, projectName: string, serviceDir: string, options?: {
+    windows?: boolean;
+}): string[];
+/**
+ * Recovery suggestions when one or more local service installs fail, listing a retry command
+ * for every failed directory instead of stopping at the first failure.
+ */
+export declare function multiInstallFailureSuggestions(failures: readonly FailedLocalInstall[], projectName: string, options?: {
+    windows?: boolean;
+}): string[];
 /** The local services a project actually contains, read from the files the generators wrote. */
 export declare function generatedServices(projectDir: string, answers: CreateAnswers): GeneratedService[];
 /** Add generated flat JavaScript packages to the root manifest while keeping its grouped service glob. */

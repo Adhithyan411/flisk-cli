@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from "vitest";
 import { parseEnvelope, runFlisk } from "../../test-support/index.js";
+import { rewriteInvalidChoiceMessage } from "../../utils/command-helpers.js";
 
 type UsageError = { code: string; message: string; suggestions?: string[] };
 const helpHint = "Run flisk --help to see available commands.";
@@ -183,5 +184,61 @@ describe("usage errors without --json (#4246, #469)", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("Usage: flisk config");
     expect(result.stdout).not.toContain('"schemaVersion"');
+  });
+
+  it.each([["status"], [""], ["don't"]])(
+    "an invalid choice %j on telemetry uses the styled layout and suggests checking status (#1504)",
+    (value) => {
+      const result = runFlisk(["telemetry", value], { cwd: process.cwd() });
+      expect(result.status).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(`❌ Unknown value '${value}' for state. Use on or off.`);
+      expect(result.stderr).toContain("In flisk telemetry");
+      expect(result.stderr).toContain("💡 Suggestions:");
+      expect(result.stderr).toContain("Run `flisk telemetry` to see whether it is on.");
+      expect(result.stderr).toContain("Run `flisk telemetry --help`.");
+      expect(result.stderr).not.toContain("command-argument");
+    },
+  );
+
+  it.each([["nope"], [""], ["don't"]])(
+    "an invalid choice %j on telemetry with --json returns USAGE without raw parser wording (#1504)",
+    (value) => {
+      const { status, stderr, error } = usageError(["telemetry", value, "--json"]);
+      expect(status).toBe(2);
+      expect(stderr.trim()).toBe(`Unknown value '${value}' for state. Use on or off.`);
+      expect(error.code).toBe("USAGE");
+      expect(error.message).toBe(`Unknown value '${value}' for state. Use on or off.`);
+      expect(error.message).not.toContain("command-argument");
+      expect(error.suggestions).toEqual([
+        "Run `flisk telemetry` to see whether it is on.",
+        "Run `flisk telemetry --help`.",
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "error: command-argument value '' is invalid for argument 'state'. Allowed choices are on, off.\n",
+      "error: unknown value '' for state. Use on or off.\n",
+    ],
+    [
+      "error: command-argument value 'don't' is invalid for argument 'state'. Allowed choices are on, off.\n",
+      "error: unknown value 'don't' for state. Use on or off.\n",
+    ],
+    [
+      "error: option '--bind <addr>' argument 'x' is invalid. Allowed choices are 127.0.0.1, 0.0.0.0.\n",
+      "error: unknown value 'x' for --bind. Use 127.0.0.1 or 0.0.0.0.\n",
+    ],
+    [
+      "error: option '-r, --runtime <name>' argument '' is invalid. Allowed choices are v1.2, v2, v3.\n",
+      "error: unknown value '' for --runtime. Use v1.2, v2, or v3.\n",
+    ],
+    [
+      "error: option '-r <name>' argument 'x' is invalid. Allowed choices are v1, v2.\n",
+      "error: unknown value 'x' for -r. Use v1 or v2.\n",
+    ],
+  ])("rewrites invalid-choice edge cases cleanly: %s", (input, expected) => {
+    expect(rewriteInvalidChoiceMessage(input)).toBe(expected);
   });
 });

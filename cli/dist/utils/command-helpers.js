@@ -59,10 +59,53 @@ function isJsonRequested(command) {
 }
 /** Splits Commander's `(Did you mean x?)` line off a usage error message. */
 function splitDidYouMean(message) {
-    const match = /^([\s\S]*?)\n\((Did you mean [^\n]*\?)\)\s*$/.exec(message);
+    const match = /^([\s\S]*?)\n\((Did you mean [^\n]*\?)\)$/.exec(message.trimEnd());
     if (!match?.[1] || !match[2])
         return { message };
     return { message: match[1], didYouMean: match[2] };
+}
+/** Extra advice for an invalid choice, keyed by the whole invocation so two commands of one name stay apart. */
+const INVALID_CHOICE_SUGGESTIONS = {
+    "flisk telemetry": ["Run `flisk telemetry` to see whether it is on."],
+};
+function commandInvocation(command) {
+    const names = [];
+    for (let current = command; current; current = current.parent) {
+        names.unshift(current.name());
+    }
+    return names.join(" ");
+}
+function formatChoiceList(choicesText) {
+    const choices = choicesText
+        .split(",")
+        .map((choice) => choice.trim())
+        .filter(Boolean);
+    if (choices.length <= 1)
+        return choices[0] ?? choicesText;
+    if (choices.length === 2)
+        return `${choices[0]} or ${choices[1]}`;
+    return `${choices.slice(0, -1).join(", ")}, or ${choices[choices.length - 1]}`;
+}
+function formatOptionFlag(optionFlags) {
+    const longFlag = /--[A-Za-z0-9-]+/.exec(optionFlags);
+    if (longFlag)
+        return longFlag[0];
+    const [flag = optionFlags] = optionFlags.split(/\s+[<[]/);
+    return flag.trim();
+}
+/** Rewrites Commander's invalid-choice error into plain words matching other usage errors. */
+export function rewriteInvalidChoiceMessage(message) {
+    const trimmed = message.trimEnd();
+    const suffix = message.slice(trimmed.length);
+    const argMatch = /^error: command-argument value '(.*)' is invalid for argument '(.+?)'\. Allowed choices are (.+)\.$/.exec(trimmed);
+    if (argMatch?.[1] !== undefined && argMatch[2] && argMatch[3]) {
+        return `error: unknown value '${argMatch[1]}' for ${argMatch[2]}. Use ${formatChoiceList(argMatch[3])}.${suffix}`;
+    }
+    const optMatch = /^error: option '(.+?)' argument '(.*)' is invalid\. Allowed choices are (.+)\.$/.exec(trimmed);
+    if (optMatch?.[1] && optMatch[2] !== undefined && optMatch[3]) {
+        return `error: unknown value '${optMatch[2]}' for ${formatOptionFlag(optMatch[1])}. Use ${formatChoiceList(optMatch[3])}.${suffix}`;
+    }
+    return message;
 }
 /** Names the extra arguments at the end of Commander's message, which Commander 14 only counts. */
 function nameExcessArguments(message, args) {
@@ -80,26 +123,27 @@ export function routeUsageErrorsToJson(command, hint) {
     const output = command.configureOutput();
     const outputError = output.outputError ?? ((str, write) => write(str));
     const writeErr = output.writeErr ?? ((str) => process.stderr.write(str));
-    const rewriteMessage = (str) => command.parent === null
+    const rewriteMessage = (str) => rewriteInvalidChoiceMessage(command.parent === null
         ? rewriteUnknownCommandMessage(str)
-        : nameExcessArguments(str, command.args);
+        : nameExcessArguments(str, command.args));
     command.configureOutput({
         outputError: (str, write) => {
             if (isJsonRequested(command))
                 return;
             const rewritten = rewriteMessage(str);
             const { message, didYouMean } = splitDidYouMean(rewritten.trimEnd());
-            const unknown = /^error: ((?:unknown (?:command|option)|too many arguments) .+)$/.exec(message);
+            const unknown = /^error: ((?:unknown (?:command|option|value)|too many arguments) .+)$/.exec(message);
             if (!unknown?.[1]) {
                 outputError(rewritten, write);
                 return;
             }
-            const names = [];
-            for (let current = command; current; current = current.parent) {
-                names.unshift(current.name());
-            }
-            const invocation = names.join(" ");
+            const invocation = commandInvocation(command);
             const suggestions = [`Run \`${invocation} --help\`.`];
+            if (unknown[1].startsWith("unknown value ")) {
+                const extra = INVALID_CHOICE_SUGGESTIONS[invocation];
+                if (extra)
+                    suggestions.unshift(...extra);
+            }
             if (didYouMean) {
                 const choices = didYouMean.replace(/^Did you mean (?:one of )?/, "").slice(0, -1);
                 const matches = choices.split(", ").slice(0, 3);
@@ -128,11 +172,15 @@ export function routeUsageErrorsToJson(command, hint) {
             const parsed = splitDidYouMean(rewriteMessage(err.message));
             const raw = parsed.message.replace(/^error: /, "");
             const message = raw.charAt(0).toUpperCase() + raw.slice(1);
-            const suggestions = [
-                ...(parsed.didYouMean ? [parsed.didYouMean] : []),
-                ...(err.code === "commander.excessArguments" && hint ? [hint] : []),
-                "Run flisk --help to see available commands.",
-            ];
+            const isInvalidChoice = err.code === "commander.invalidArgument";
+            const invocation = commandInvocation(command);
+            const suggestions = isInvalidChoice
+                ? [...(INVALID_CHOICE_SUGGESTIONS[invocation] ?? []), `Run \`${invocation} --help\`.`]
+                : [
+                    ...(parsed.didYouMean ? [parsed.didYouMean] : []),
+                    ...(err.code === "commander.excessArguments" && hint ? [hint] : []),
+                    "Run flisk --help to see available commands.",
+                ];
             const envelope = createMachineEnvelope(null, [
                 { code: "USAGE", message, ...(suggestions.length > 0 ? { suggestions } : {}) },
             ]);

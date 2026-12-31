@@ -123,7 +123,7 @@ afterEach(() => {
 
 describe("flisk up readiness gate", () => {
   it("blocks the startup when Docker is stopped and Tilt is missing", async () => {
-    await expect(upCommand.parseAsync(["node", "flisk", "up"], { from: "node" })).rejects.toThrow(
+    await expect(upCommand.parseAsync(["node", "flisk"], { from: "node" })).rejects.toThrow(
       "process.exit(1)",
     );
 
@@ -138,7 +138,7 @@ describe("flisk up readiness gate", () => {
   });
 
   it("reports the actionable fixes for the missing runtime", async () => {
-    await expect(upCommand.parseAsync(["node", "flisk", "up"], { from: "node" })).rejects.toThrow(
+    await expect(upCommand.parseAsync(["node", "flisk"], { from: "node" })).rejects.toThrow(
       "process.exit(1)",
     );
 

@@ -62,7 +62,13 @@ vi.mock("../../utils/which.js", async (importOriginal) => ({
 }));
 
 import { runCommandInProcess } from "../../test-support/run-in-process.js";
-import { commandFailureTail, createCommand, installFailureSuggestions } from "../create.js";
+import {
+  commandFailureTail,
+  createCommand,
+  installFailureSuggestions,
+  multiInstallFailureSuggestions,
+  shellWord,
+} from "../create.js";
 
 const fliskBin = fileURLToPath(new URL("../../../bin/flisk.js", import.meta.url));
 let projectRoot = "";
@@ -110,6 +116,40 @@ describe("install failure messages", () => {
       "api",
     );
     expect(suggestions.join("\n")).not.toContain("only the install needs a retry");
+  });
+
+  it("includes retry commands for every failed service and Python advice when needed", () => {
+    const posix = multiInstallFailureSuggestions(
+      [
+        { label: "npm install", output: "npm error ENOTCACHED", serviceDir: "web" },
+        {
+          label: `pip install -e ${shellWord(".[dev]", false)}`,
+          output: "ERROR: Package 'cpy-api' requires a different Python: 3.11.15 not in '>=3.12'",
+          serviceDir: "api",
+        },
+      ],
+      "cpy",
+      { windows: false },
+    ).join("\n");
+    expect(posix).toContain("api/pyproject.toml");
+    expect(posix).toContain("(cd cpy/web && npm install)");
+    expect(posix).toContain("(cd cpy/api && pip install -e '.[dev]')");
+
+    const windows = multiInstallFailureSuggestions(
+      [
+        { label: "npm install", output: "npm error ENOTCACHED", serviceDir: "web" },
+        {
+          label: `pip install -e ${shellWord(".[dev]", true)}`,
+          output: "ERROR: Package 'cpy-api' requires a different Python: 3.11.15 not in '>=3.12'",
+          serviceDir: "api",
+        },
+      ],
+      "cpy",
+      { windows: true },
+    ).join("\n");
+    expect(windows).toContain("api/pyproject.toml");
+    expect(windows).toContain('cmd /s /c "cd /d cpy\\web && npm install"');
+    expect(windows).toContain('cmd /s /c "cd /d cpy\\api && pip install -e .[dev]"');
   });
 });
 
