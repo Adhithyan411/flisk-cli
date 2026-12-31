@@ -90,13 +90,16 @@ export {
 } from "./create/install-plan.js";
 export {
   commandFailureTail,
+  type FailedLocalInstall,
   firstPort,
   type GeneratedService,
   generatedServices,
   installFailureSuggestions,
   localInstallHint,
+  multiInstallFailureSuggestions,
   nextSteps,
   recoveryMessage,
+  shellWord,
   whereToOpen,
 } from "./create/recovery.js";
 export { confirmCreate, reviewLines } from "./create/review.js";

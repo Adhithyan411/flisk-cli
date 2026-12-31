@@ -36,8 +36,10 @@ import {
   type GeneratedService,
   installFailureSuggestions,
   localInstallPlan,
+  multiInstallFailureSuggestions,
   nextSteps,
   recoveryMessage,
+  shellWord,
   whereToOpen,
 } from "./recovery.js";
 
@@ -486,7 +488,12 @@ export async function installServices(
       const wanted = words[0] ?? "npm";
       const program =
         wanted === "npm" && !findOnPath("npm") ? (defaultInstall.split(" ")[0] ?? "npm") : wanted;
-      return { service, words, program, label: [program, ...words.slice(1)].join(" ") };
+      return {
+        service,
+        words,
+        program,
+        label: [program, ...words.slice(1)].map((word) => shellWord(word)).join(" "),
+      };
     });
     const running = new Set<string>();
     const install = async ({ service, words, program, label }: (typeof plan)[number]) => {
@@ -515,13 +522,27 @@ export async function installServices(
       clearInterval(progress);
     }
     const results = plan.flatMap((item) => finished.get(item) ?? []);
-    for (const run of results) {
-      if (run.ok) continue;
-      const tail = commandFailureTail(run.output);
+    const failed = results.filter((run) => !run.ok);
+    if (failed.length === 1) {
+      const only = failed[0];
+      if (!only) return;
+      const tail = commandFailureTail(only.output);
       if (tail) console.log(tail);
       throw new FliskError(
-        `"${run.label}" did not finish in ${run.service.dir}.`,
-        installFailureSuggestions(run.label, tail, answers.name, run.service.dir),
+        `"${only.label}" did not finish in ${only.service.dir}.`,
+        installFailureSuggestions(only.label, tail, answers.name, only.service.dir),
+      );
+    }
+    if (failed.length > 1) {
+      const failures = failed.map((run) => {
+        const tail = commandFailureTail(run.output);
+        console.log(chalk.gray(`--- ${run.service.dir} (${run.label}) ---`));
+        console.log(tail || "(no output)");
+        return { label: run.label, output: tail, serviceDir: run.service.dir };
+      });
+      throw new FliskError(
+        `${failed.length} of ${results.length} installs did not finish (${failed.map((run) => run.service.dir).join(", ")}).`,
+        multiInstallFailureSuggestions(failures, answers.name),
       );
     }
     return;
