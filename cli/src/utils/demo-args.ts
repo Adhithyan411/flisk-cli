@@ -10,7 +10,7 @@ const VALUE_OPTIONS = new Set(["--template", "--dir", "--project"]);
  * Every root option the one-command flow reads (its own flags plus the root program's globals).
  * Anything else, such as `--dry-run`, is refused so the demo never starts by surprise (#4487).
  */
-const KNOWN_OPTIONS = new Set([
+export const KNOWN_OPTIONS = new Set([
   ...VALUE_OPTIONS,
   "-h",
   "--help",

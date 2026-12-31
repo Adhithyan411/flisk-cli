@@ -58,7 +58,10 @@ export function renderFish(candidates) {
         .map((option) => {
         // `-r` tells fish that the flag takes a value, so it offers the values after it.
         const args = fishValueArgument(option, candidates, entry);
-        return `complete -c flisk -f -n '${fishCondition(entry)}' -l ${option.flag.slice(2)} -d '${shortDescription(option.description)}'${args}`;
+        const flag = option.flag.startsWith("--")
+            ? `-l ${option.flag.slice(2)}`
+            : `-s ${option.flag.slice(1)}`;
+        return `complete -c flisk -f -n '${fishCondition(entry)}' ${flag} -d '${shortDescription(option.description)}'${args}`;
     }));
     // The flags whose values come from the current project.
     const projectFlagLines = table.optionEntries.flatMap((entry) => entry.options

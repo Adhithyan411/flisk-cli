@@ -26,6 +26,7 @@ import { PROJECT_TEMPLATES } from "../utils/project-templates.js";
 import { resourceTypeValues } from "../utils/resource-type-list.js";
 import { addableToolIds } from "../utils/tool-catalog.js";
 import { SUPPORTED_SHELLS } from "./completion-shells.js";
+import { DEMO_DESCRIPTION, DEMO_OPTIONS } from "./help.js";
 
 /** What a command's positional argument completes. */
 export type CompletionPositional =
@@ -42,7 +43,7 @@ export type CompletionPositional =
 
 /** A flag a command accepts. */
 export interface CompletionOption {
-  /** The long flag, for example `--json`. */
+  /** The flag, for example `--json` or `-y`. */
   flag: string;
   /** One-line summary shown next to the candidate. */
   description: string;
@@ -242,6 +243,22 @@ function toCompletionCommand(command: Command, path: string): CompletionCommand 
   };
 }
 
+/** The boot-time demo command is not a registered Commander command. */
+function demoCompletionCommand(): CompletionCommand {
+  return {
+    name: "demo",
+    aliases: [],
+    description: DEMO_DESCRIPTION,
+    options: DEMO_OPTIONS.flatMap(([usage, description]) =>
+      (usage.match(/--?[\w-]+/g) ?? [])
+        .filter((flag) => flag !== "--project")
+        .map((flag) => ({ flag, description, takesValue: usage.includes("<") })),
+    ),
+    subcommands: [],
+    optionValues: { "--template": Object.keys(PROJECT_TEMPLATES) },
+  };
+}
+
 /**
  * Reads the completion candidates from the CLI: the registered commands with their flags, the
  * global flags of the root program, and the value lists of the framework, language and
@@ -254,6 +271,7 @@ export function buildCompletionCandidates(program: Command): CompletionCandidate
   return {
     commands: [
       ...(help ? [help] : []),
+      demoCompletionCommand(),
       ...program.commands.map((command) => toCompletionCommand(command, command.name())),
     ],
     globalOptions: [...toOptions(program.options), ...(helpOption ? toOptions([helpOption]) : [])],

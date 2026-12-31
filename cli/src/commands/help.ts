@@ -7,6 +7,21 @@ const FLISK_BANNER = `
   ${chalk.bold.cyan("flisk")} ${chalk.gray(`v${pkg.version}`)}  ${chalk.white("Your whole app, running on your computer with one command.")}
 `;
 
+/** The demo is handled before Commander, so share its help metadata with completion. */
+export const DEMO_DESCRIPTION = "Clone, boot and open a small app";
+export const DEMO_OPTIONS = [
+  ["--dir <path>", "Clone the demo into this directory"],
+  ["--project <path>", "Deprecated alias for --dir <path>"],
+  ["--template <name>", "Name the starter to run (same as flisk <name>)"],
+  ["--keep", "Keep the cloned directory after the demo"],
+  ["--reset", "Remove demo folders and their host dependencies, then exit"],
+  ["--no-docker", "Run the demo as local processes"],
+  ["-y, --yes", "Skip confirmation prompts"],
+  ["--verbose", "Show the error details that commands hide"],
+  ["-h, --help", "Show help"],
+  ["-v, --version", "Show the version number"],
+] as const;
+
 /** The rows of the `flisk --help` table, including the example each row prints. */
 export const COMMAND_GROUPS = [
   {
@@ -15,7 +30,7 @@ export const COMMAND_GROUPS = [
     commands: [
       {
         name: "demo",
-        desc: "Clone, boot and open a small app",
+        desc: DEMO_DESCRIPTION,
         alias: "--no-docker, --dir <path>",
       },
       {
@@ -223,18 +238,7 @@ export function showDemoHelp(): void {
   console.log(chalk.gray("  Delete that folder to remove the demo: rm -rf ~/.flisk/flisk-demo\n"));
   console.log(chalk.gray("  Usage: flisk demo [options]\n"));
   console.log(chalk.bold.yellow("  Options:"));
-  printOptions([
-    ["--dir <path>", "Clone the demo into this directory"],
-    ["--project <path>", "Deprecated alias for --dir <path>"],
-    ["--template <name>", "Name the starter to run (same as flisk <name>)"],
-    ["--keep", "Keep the cloned directory after the demo"],
-    ["--reset", "Remove demo folders and their host dependencies, then exit"],
-    ["--no-docker", "Run the demo as local processes"],
-    ["-y, --yes", "Skip confirmation prompts"],
-    ["--verbose", "Show the error details that commands hide"],
-    ["-h, --help", "Show help"],
-    ["-v, --version", "Show the version number"],
-  ]);
+  printOptions(DEMO_OPTIONS);
   console.log();
   console.log(chalk.gray(`  For every command: ${chalk.cyan("flisk --help")}`));
   console.log(chalk.gray(`  GitHub: ${chalk.cyan("https://github.com/flisk-sh/flisk-cli")}`));

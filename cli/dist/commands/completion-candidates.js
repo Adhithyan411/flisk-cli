@@ -8,6 +8,7 @@ import { PROJECT_TEMPLATES } from "../utils/project-templates.js";
 import { resourceTypeValues } from "../utils/resource-type-list.js";
 import { addableToolIds } from "../utils/tool-catalog.js";
 import { SUPPORTED_SHELLS } from "./completion-shells.js";
+import { DEMO_DESCRIPTION, DEMO_OPTIONS } from "./help.js";
 /**
  * The positional argument of a command, keyed by the command path (`"agent sessions"`). Only the
  * commands whose argument names something in the current project are listed.
@@ -133,6 +134,19 @@ function toCompletionCommand(command, path) {
         ...(positionalValues ? { positionalValues } : {}),
     };
 }
+/** The boot-time demo command is not a registered Commander command. */
+function demoCompletionCommand() {
+    return {
+        name: "demo",
+        aliases: [],
+        description: DEMO_DESCRIPTION,
+        options: DEMO_OPTIONS.flatMap(([usage, description]) => (usage.match(/--?[\w-]+/g) ?? [])
+            .filter((flag) => flag !== "--project")
+            .map((flag) => ({ flag, description, takesValue: usage.includes("<") }))),
+        subcommands: [],
+        optionValues: { "--template": Object.keys(PROJECT_TEMPLATES) },
+    };
+}
 /**
  * Reads the completion candidates from the CLI: the registered commands with their flags, the
  * global flags of the root program, and the value lists of the framework, language and
@@ -144,6 +158,7 @@ export function buildCompletionCandidates(program) {
     return {
         commands: [
             ...(help ? [help] : []),
+            demoCompletionCommand(),
             ...program.commands.map((command) => toCompletionCommand(command, command.name())),
         ],
         globalOptions: [...toOptions(program.options), ...(helpOption ? toOptions([helpOption]) : [])],

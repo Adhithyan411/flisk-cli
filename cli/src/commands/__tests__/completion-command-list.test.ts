@@ -68,6 +68,16 @@ describe.skipIf(!HAS_BASH)("bash completion fallbacks", () => {
     expect(words).toContain("connect");
   });
 
+  it("offers demo after flisk and flisk help, and its options after demo", async () => {
+    const script = await renderCompletion("bash");
+    expect(bashCompletions(script, ["flisk", ""])).toContain("demo");
+    expect(bashCompletions(script, ["flisk", "help", ""])).toContain("demo");
+    expect(bashCompletions(script, ["flisk", "demo", "--"])).toContain("--no-docker");
+    const shortFlags = bashCompletions(script, ["flisk", "demo", "-"]);
+    expect(shortFlags).toEqual(expect.arrayContaining(["-y", "-h", "-v"]));
+    expect(shortFlags).not.toContain("--project");
+  });
+
   it.each([
     [
       ["flisk", "do"],

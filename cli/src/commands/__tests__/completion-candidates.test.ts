@@ -9,11 +9,13 @@ import { createProgram } from "../../program.js";
 import { RESOURCE_CREATE_TYPE_VALUES, RESOURCE_FILTER_TYPE_VALUES } from "../../types/index.js";
 import { CONNECT_HOSTS } from "../../utils/agent-connect.js";
 import { OPTIONAL_INFRA_SERVICES } from "../../utils/constants.js";
+import { KNOWN_OPTIONS } from "../../utils/demo-args.js";
 import { PROJECT_TEMPLATES } from "../../utils/project-templates.js";
 import { addableToolIds } from "../../utils/tool-catalog.js";
 import { renderCompletionScript } from "../completion.js";
 import { buildCompletionCandidates } from "../completion-candidates.js";
 import { SUPPORTED_SHELLS } from "../completion-shells.js";
+import { DEMO_OPTIONS, listedCommandNames } from "../help.js";
 
 const SHELLS = ["bash", "zsh", "fish", "powershell"] as const;
 type Shell = (typeof SHELLS)[number];
@@ -48,7 +50,7 @@ function normalize(options: Record<string, string[]>): Record<string, string[]> 
 }
 
 function flagsOf(specs: string): string[] {
-  return [...specs.matchAll(/'--([a-z0-9-]+)\[/g)].map(([, flag]) => `--${flag}`);
+  return [...specs.matchAll(/'(--?[a-z0-9-]+)\[/g)].map(([, flag]) => flag);
 }
 
 function bashShape(source: string): ShellShape {
@@ -140,12 +142,12 @@ function fishShape(source: string): ShellShape {
     ...source.matchAll(/complete -c flisk -f -n '__fish_use_subcommand' -a '([^']+)'/g),
   ].map(([, name]) => name);
   const options: Record<string, string[]> = {};
-  for (const match of source.matchAll(/complete -c flisk -f -n '([^']+)' -l ([a-z0-9-]+)/g)) {
+  for (const match of source.matchAll(/complete -c flisk -f -n '([^']+)' -([ls]) ([a-z0-9-]+)/g)) {
     const path = [...match[1].matchAll(/__fish_seen_subcommand_from ([a-z0-9-]+)/g)].map(
       ([, name]) => name,
     );
     const key = path.join(" ");
-    options[key] = [...(options[key] ?? []), `--${match[2]}`];
+    options[key] = [...(options[key] ?? []), `${match[2] === "s" ? "-" : "--"}${match[3]}`];
   }
   const subcommands: Record<string, string[]> = {};
   for (const match of source.matchAll(
@@ -183,7 +185,7 @@ function powershellShape(source: string): ShellShape {
   const optionBlock = source.match(/\$commandOptions = \[ordered\]@\{\n([\s\S]*?)\n {2}\}/);
   const options: Record<string, string[]> = {};
   for (const match of (optionBlock?.[1] ?? "").matchAll(/^\s*'([^']+)' = @\(([^)]*)\)/gm)) {
-    const flags = [...match[2].matchAll(/'(--[^']+)'/g)].map(([, flag]) => flag);
+    const flags = [...match[2].matchAll(/'(--?[^']+)'/g)].map(([, flag]) => flag);
     if (flags.length > 0) options[match[1]] = flags;
   }
   const subcommandBlock = source.match(/\$subcommands = \[ordered\]@\{\n([\s\S]*?)\n {2}\}/);
@@ -245,7 +247,7 @@ function globalFlagsOf(shell: Shell): string[] {
     }
     case "powershell": {
       const match = source.match(/\$globalOptions = @\(([^)]*)\)/);
-      return [...(match?.[1] ?? "").matchAll(/'(--[^']+)'/g)].map(([, flag]) => flag);
+      return [...(match?.[1] ?? "").matchAll(/'(--?[^']+)'/g)].map(([, flag]) => flag);
     }
   }
 }
@@ -353,6 +355,39 @@ function projectValuesOf(shell: Shell, flag: string): boolean {
 }
 
 describe("shell completion candidates", () => {
+  it.each(SHELLS)("offers every top-level command displayed by root help in %s", (shell) => {
+    const names = shapeOf(shell).names;
+    for (const name of listedCommandNames().filter(
+      (name) => !name.startsWith("-") && !name.includes(" "),
+    )) {
+      expect(names, `${shell} is missing help command ${name}`).toContain(name);
+    }
+  });
+
+  it("keeps all demo help flags in sync with the argument parser", () => {
+    const flags = DEMO_OPTIONS.flatMap(([usage]) => usage.match(/--?[\w-]+/g) ?? []);
+    expect(sorted(flags)).toEqual(sorted([...KNOWN_OPTIONS]));
+  });
+
+  it.each(SHELLS)("offers the supported non-deprecated demo flags in %s", (shell) => {
+    expect(sorted(shapeOf(shell).options.demo ?? [])).toEqual(
+      sorted([
+        "--dir",
+        "--template",
+        "--keep",
+        "--reset",
+        "--no-docker",
+        "--yes",
+        "--verbose",
+        "--help",
+        "--version",
+        "-y",
+        "-h",
+        "-v",
+      ]),
+    );
+  });
+
   it.each(SHELLS)("offers resource --dry-run in %s", (shell) => {
     expect(shapeOf(shell).options.resource).toContain("--dry-run");
   });
@@ -449,6 +484,7 @@ describe("shell completion candidates", () => {
     expect(valuesOf(shell, "doctor", "--scope")).toEqual(["project", "machine"]);
     expect(valuesOf(shell, "create", "--runtime")).toEqual(["local", "docker"]);
     expect(valuesOf(shell, "create", "--starter")).toEqual(Object.keys(PROJECT_TEMPLATES));
+    expect(valuesOf(shell, "demo", "--template")).toEqual(Object.keys(PROJECT_TEMPLATES));
   });
 
   it.each(SHELLS)("completes every connect host in %s", (shell) => {

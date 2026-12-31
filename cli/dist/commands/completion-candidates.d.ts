@@ -21,7 +21,7 @@ export type CompletionPositional =
  | "fixed-values";
 /** A flag a command accepts. */
 export interface CompletionOption {
-    /** The long flag, for example `--json`. */
+    /** The flag, for example `--json` or `-y`. */
     flag: string;
     /** One-line summary shown next to the candidate. */
     description: string;
