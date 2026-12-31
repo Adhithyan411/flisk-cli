@@ -62,7 +62,9 @@ function outcome(state, snapshot, selected, failures, unhealthy, timeoutSeconds,
             ? `${formatCount(failures.length, "service")} failed: ${failures.map((failure) => failure.name).join(", ")}`
             : state === "timeout"
                 ? `Timed out after ${timeoutSeconds}s waiting for ${formatCount(unhealthy.length, "service")}: ${unhealthy.join(", ")}${snapshotTimedOut ? " (snapshot timed out)" : ""}`
-                : `Unknown service ${unknown.join(", ")}.`;
+                : unknown.length === 1
+                    ? `Resource "${unknown[0]}" not found in project.`
+                    : `Resources not found in project: ${unknown.map((name) => `"${name}"`).join(", ")}.`;
     return {
         state,
         ready: state === "ready",
@@ -137,9 +139,9 @@ async function snapshotBeforeDeadline(snapshot, deadline, now) {
  * `up --wait` and `status`. It only reads: the caller's snapshot and log lookup decide where the state comes from.
  */
 export async function waitForServices(resources, requested, timeoutSeconds, deps) {
-    const unknown = findUnknownServices([...requested], [...resources]);
+    const unknown = [...new Set(findUnknownServices([...requested], [...resources]))];
     if (unknown.length > 0) {
-        return outcome("unknown-service", { states: {} }, [], [], [], timeoutSeconds, unknown);
+        return outcome("unknown-resource", { states: {} }, [], [], [], timeoutSeconds, unknown);
     }
     let selected = selectedResources(resources, requested);
     const now = deps.now ?? Date.now;

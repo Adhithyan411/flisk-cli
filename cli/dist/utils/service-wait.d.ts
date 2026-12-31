@@ -1,7 +1,7 @@
 import type { DiscoveredResource, ServiceRuntimeState } from "../types/index.js";
 import type { ReadinessResult } from "./up-readiness.js";
 import type { UnhealthyLogTail } from "./up-wait.js";
-export type ServiceWaitState = "ready" | "failed" | "timeout" | "unknown-service";
+export type ServiceWaitState = "ready" | "failed" | "timeout" | "unknown-resource";
 /** One service's state in the single envelope `flisk wait --json` prints. */
 export interface WaitServiceState extends ServiceRuntimeState {
     name: string;
@@ -19,7 +19,7 @@ export interface ServiceWaitOutcome {
     /** Failing and still-starting services, in a stable order. */
     unhealthy: string[];
     failures: WaitFailure[];
-    /** Names that matched no discovered resource, only when `state` is `unknown-service`. */
+    /** Names that matched no discovered resource, only when `state` is `unknown-resource`. */
     unknown?: string[];
     message: string;
 }

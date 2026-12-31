@@ -224,14 +224,74 @@ describe("flisk wait (in-process)", () => {
     expect(run.stderr).toContain("still starting");
   });
 
-  it("rejects an unknown service name with the standard envelope and exit 2", async () => {
+  it("rejects an unknown resource name with UNKNOWN_RESOURCE, exit 1, and matching wording", async () => {
     const run = await runWait(["typo", "--json"]);
 
-    expect(run.status).toBe(2);
+    expect(run.status).toBe(1);
     const envelope = parseEnvelope(run.stdout);
-    expect(envelope.data).toMatchObject({ ok: false, state: "unknown-service", unknown: ["typo"] });
-    expect(envelope.errors[0].code).toBe("UNKNOWN_SERVICE");
-    expect(run.stderr).toContain("typo");
+    expect(envelope.data).toMatchObject({
+      ok: false,
+      state: "unknown-resource",
+      unknown: ["typo"],
+    });
+    expect(envelope.errors).toEqual([
+      expect.objectContaining({
+        code: "UNKNOWN_RESOURCE",
+        message: 'Resource "typo" not found in project.',
+      }),
+    ]);
+    expect(envelope.errors[0].suggestions).toContain("Resources: api, web");
+    expect(run.stderr).toContain('Resource "typo" not found in project.');
+  });
+
+  it("rejects multiple and duplicate unknown resource names with one UNKNOWN_RESOURCE error each", async () => {
+    const run = await runWait(["nope", "api", "nope", "ghost", "--json"]);
+
+    expect(run.status).toBe(1);
+    const envelope = parseEnvelope(run.stdout);
+    expect(envelope.data).toMatchObject({
+      ok: false,
+      state: "unknown-resource",
+      unknown: ["nope", "ghost"],
+    });
+    expect(envelope.errors).toEqual([
+      expect.objectContaining({
+        code: "UNKNOWN_RESOURCE",
+        message: 'Resource "nope" not found in project.',
+      }),
+      expect.objectContaining({
+        code: "UNKNOWN_RESOURCE",
+        message: 'Resource "ghost" not found in project.',
+      }),
+    ]);
+    expect(run.stderr).toContain('Resource "nope" not found in project.');
+    expect(run.stderr).toContain('Resource "ghost" not found in project.');
+  });
+
+  it("rejects an unknown resource name in human output with matching wording and exit 1", async () => {
+    const run = await runWait(["nope"]);
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('Resource "nope" not found in project.');
+    expect(run.stderr).toContain("Resources: api, web");
+  });
+
+  it("handles an unknown resource name in a project with no resources", async () => {
+    discovery.createDiscoveryContext.mockReturnValue({ resources: [] });
+    const run = await runWait(["nope", "--json"]);
+
+    expect(run.status).toBe(1);
+    const envelope = parseEnvelope(run.stdout);
+    expect(envelope.data).toMatchObject({
+      ok: false,
+      state: "unknown-resource",
+      unknown: ["nope"],
+    });
+    expect(envelope.errors[0]).toMatchObject({
+      code: "UNKNOWN_RESOURCE",
+      message: 'Resource "nope" not found in project.',
+    });
+    expect(envelope.errors[0].suggestions).toContain("This project has no resources yet");
   });
 
   it("names the failing service in human output too", async () => {
