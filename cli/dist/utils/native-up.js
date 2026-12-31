@@ -682,7 +682,7 @@ export function nativeUpGuards(run) {
     }
     process.once("exit", () => {
         run.upLock?.release();
-        if (readNativeRunState(projectRoot)?.pid === process.pid) {
+        if (!run.keepRunState && readNativeRunState(projectRoot)?.pid === process.pid) {
             rmSync(nativeRunStatePath(projectRoot), { force: true });
         }
     });
@@ -745,7 +745,8 @@ export async function nativeUpStart(run) {
             { code: "UP_RESOURCE_FAILED", message, suggestions },
         ]);
         showError(message);
-        await supervisor.stop();
+        run.keepRunState = true;
+        await supervisor.stop({ keepRunState: true });
         run.exit(1);
         return;
     }
