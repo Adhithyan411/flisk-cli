@@ -363,10 +363,23 @@ function exportFailure(stderr: string, status: number): JsonCommandError {
     ...(failure.suggestions ?? []),
     ...lines.filter((line) => line.startsWith("-> ")).map((line) => line.slice(3)),
   ];
+  // The pinned exporter prefixes each compose skip reason with its own list marker. These
+  // are already separate Flisk suggestions, so avoid repeating that marker in text or JSON.
+  const legacyRule = "Exported: a service with a Dockerfile or an image";
+  const legacyComposeFailure =
+    lines.some((line) => /^(?:Error: )?No service was found to export$/.test(line)) &&
+    suggestions.includes(legacyRule);
+  const formattedSuggestions = legacyComposeFailure
+    ? suggestions.map((suggestion) =>
+        suggestion === legacyRule
+          ? "Only services with a Dockerfile or an image can be exported."
+          : suggestion.replace(/^- /, ""),
+      )
+    : suggestions;
   return new JsonCommandError(
     usage ? "USAGE" : "EXPORT_FAILED",
     message,
-    suggestions,
+    formattedSuggestions,
     usage ? 2 : status,
   );
 }
