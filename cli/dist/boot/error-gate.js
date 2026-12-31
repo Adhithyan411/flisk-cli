@@ -18,7 +18,7 @@ import { getBuildCommit, getPackageVersion } from "../utils/paths.js";
  * @returns The exit code when a gate ended the run, or `undefined` to continue booting.
  */
 export function checkRootOptionGates(rootOptions) {
-    const { template, reset, help, unknownOption, unexpectedOperand, projectError, templateError } = rootOptions;
+    const { template, reset, noDocker, help, unknownOption, unexpectedOperand, projectError, templateError, } = rootOptions;
     if (!template && !reset && !templateError)
         return undefined;
     if (help) {
@@ -40,6 +40,13 @@ export function checkRootOptionGates(rootOptions) {
     }
     if (templateError) {
         showError(templateError);
+        return 2;
+    }
+    if (noDocker && template && template !== "demo") {
+        showError(`--no-docker is only supported for flisk demo, not flisk ${template}`, `In ${invocation}`, [
+            "Run `flisk demo --no-docker` to try the local-process demo without Docker.",
+            `Remove --no-docker to run \`${invocation}\`.`,
+        ]);
         return 2;
     }
     if (projectError) {

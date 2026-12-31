@@ -127,6 +127,34 @@ describe("checkRootOptionGates", () => {
     expect(
       checkRootOptionGates(rootOptions({ template: "demo", project: "./out" })),
     ).toBeUndefined();
+    expect(checkRootOptionGates(rootOptions({ template: "demo", noDocker: true }))).toBeUndefined();
+  });
+
+  it.each([
+    ["saas", "--no-docker"],
+    ["--template=saas", "--no-docker"],
+    ["--no-docker", "--template=saas"],
+    ["restaurant", "--no-docker"],
+  ])("rejects --no-docker for non-demo starters: %j (#1424)", (...args) => {
+    const errors: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => {
+      errors.push(parts.map(String).join(" "));
+    });
+
+    expect(checkRootOptionGates(parseDemoRootOptions(["node", "flisk", ...args]))).toBe(2);
+    const output = errors.join("\n");
+    expect(output).toContain("--no-docker is only supported for flisk demo");
+    expect(output).toContain("flisk demo --no-docker");
+  });
+
+  it("prints help before rejecting --no-docker on a non-demo starter (#1424)", () => {
+    expect(
+      checkRootOptionGates(
+        parseDemoRootOptions(["node", "flisk", "saas", "--no-docker", "--help"]),
+      ),
+    ).toBe(0);
+    expect(showHelp).toHaveBeenCalledTimes(1);
+    expect(showDemoHelp).not.toHaveBeenCalled();
   });
 });
 
