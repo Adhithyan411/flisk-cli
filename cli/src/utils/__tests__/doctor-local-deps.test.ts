@@ -15,7 +15,7 @@ import { createDoctorReport } from "../doctor-report.js";
 
 const ROOT = "/work/project";
 const windows = process.platform === "win32";
-const python = windows ? "python" : "python3";
+const python = windows ? "py" : "python3";
 const pip = windows ? ".venv\\Scripts\\pip" : ".venv/bin/pip";
 
 function native(

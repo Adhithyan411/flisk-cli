@@ -85,12 +85,24 @@ describe("a local Python service's .venv (#1537)", () => {
     expect(venvBinDir(api({ language: "node" }), root)).toBeUndefined();
   });
 
+  it("leaves a .venv in a Node service's folder alone", () => {
+    install(service);
+
+    expect(venvBinDir(api({ language: "node" }), root)).toBeUndefined();
+  });
+
+  it("runs a migrator with its .venv too", () => {
+    const bin = install(service);
+
+    expect(plans({ appType: "migrator" })[0]?.venvBin).toBe(bin);
+  });
+
   it("looks in Scripts on Windows", () => {
     expect(venvBinDir(api(), root, "win32", (path) => path.endsWith("Scripts"))).toBe(
       join(service, ".venv", "Scripts"),
     );
     expect(venvInstallCommand("win32")).toBe(
-      'python -m venv .venv && .venv\\Scripts\\pip install -e ".[dev]"',
+      'py -m venv .venv && .venv\\Scripts\\pip install -e ".[dev]"',
     );
   });
 

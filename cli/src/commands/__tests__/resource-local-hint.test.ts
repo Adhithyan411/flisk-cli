@@ -235,7 +235,7 @@ describe("resource in a local-processes project (#995)", () => {
       // The same command `flisk doctor` prints for a missing .venv (#1537).
       expectedCommand:
         process.platform === "win32"
-          ? 'python -m venv .venv && .venv\\Scripts\\pip install -e ".[dev]"'
+          ? 'py -m venv .venv && .venv\\Scripts\\pip install -e ".[dev]"'
           : 'python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"',
     },
     { language: "go", expectedCommand: "go mod tidy" },
