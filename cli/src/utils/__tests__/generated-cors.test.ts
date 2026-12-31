@@ -78,6 +78,7 @@ describe("scaffolded backends", () => {
         "go",
         "rust",
         "java",
+        "blood",
       ]),
     );
   });
@@ -90,7 +91,9 @@ describe("scaffolded backends", () => {
 
     expect(usesTheRule).toBe(true);
     expect(source).not.toMatch(/Access-Control-Allow-Origin["'], ["']\*/);
-    expect(source).not.toContain("allow_origins");
+    // Only Blood lists an allowed origin, and it may only be the one that just passed the rule.
+    const listed = _id === "blood" ? source.replaceAll("allow_origins: [origin],", "") : source;
+    expect(listed).not.toContain("allow_origins");
     expect(source).not.toContain("origin: '*'");
   });
 });
