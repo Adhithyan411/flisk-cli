@@ -44,7 +44,8 @@ function retryDirectory(projectName, serviceDir, windows = isWindows()) {
 /** Quotes a shell argument for POSIX sh or Windows cmd.exe when it contains special characters. */
 export function shellWord(word, windows = isWindows()) {
     if (windows) {
-        return /^[A-Za-z0-9_/\\.,:=+-]+$/.test(word) ? word : `"${word.replace(/"/g, '""')}"`;
+        // Brackets stay bare: cmd reads them literally, and a quote inside the retry line's cmd "..." breaks PowerShell.
+        return /^[A-Za-z0-9_/\\.,:=+[\]-]+$/.test(word) ? word : `"${word.replace(/"/g, '""')}"`;
     }
     return /^[A-Za-z0-9_/.,:=+-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
 }

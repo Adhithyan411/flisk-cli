@@ -149,7 +149,7 @@ describe("install failure messages", () => {
     ).join("\n");
     expect(windows).toContain("api/pyproject.toml");
     expect(windows).toContain('cmd /s /c "cd /d cpy\\web && npm install"');
-    expect(windows).toContain('cmd /s /c "cd /d cpy\\api && pip install -e ".[dev]""');
+    expect(windows).toContain('cmd /s /c "cd /d cpy\\api && pip install -e .[dev]"');
   });
 });
 
