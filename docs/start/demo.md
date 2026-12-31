@@ -11,7 +11,7 @@ See a whole example app run on your laptop, with no manual steps. Best for a fir
 
 **Before you start:** you need only [Node.js](words.md#nodejs) 20.9 or newer. The demo picks what your computer can run:
 
-- **No Docker (or Docker not running, Tilt missing, or plain Windows):** a small menu app, a menu API and a website, starts as two local processes in about a second and opens in your browser. Nothing is cloned or installed. It lands in `~/.flisk/flisk-demo-native`, and `flisk down` in that folder stops it. Add `--no-docker` to pick this one on purpose.
+- **No Docker (or Docker not running, Tilt missing, or plain Windows):** a small menu app, a website, a menu API and a kitchen worker, starts as three local processes in about a second and opens in your browser. Nothing is cloned or installed. It lands in `~/.flisk/flisk-demo-native`, and `flisk down` in that folder stops it. Add `--no-docker` to pick this one on purpose.
 - **Docker running and Tilt installed:** the full restaurant demo below, where each part of the app (each service) runs in its own [container](words.md#container), a sealed box. See [set up your machine](../setup/macos.md); `flisk doctor` tells you what is missing. On Windows the full demo runs inside Ubuntu on [WSL2](words.md#wsl2).
 
 Paste these lines into your [terminal](words.md#terminal) and press Enter. Lines that start with `#` are notes for you; the computer skips them.
