@@ -74,6 +74,59 @@ function fakeSpawn(outcome: {
 }
 
 describe("flisk export", () => {
+  it("formats the pinned compose exporter's rule and skipped-service suggestions (#1578)", async () => {
+    const skipped = [
+      "api (backend): it has no Dockerfile and no image; add a Dockerfile to its folder",
+      "web (frontend): it has no Dockerfile and no image; add a Dockerfile to its folder",
+    ];
+    const stderr = [
+      "Error: No service was found to export",
+      "-> Exported: a service with a Dockerfile or an image",
+      ...skipped.map((line) => `-> - ${line}`),
+    ].join("\n");
+    const suggestions = [
+      "Only services with a Dockerfile or an image can be exported.",
+      ...skipped,
+    ];
+    const root = createTempProject();
+    mocks.spawn.mockImplementation(fakeSpawn({ code: 1, stderr }).spawnFn);
+    const textResult = await runCommandInProcess(exportCommand, ["compose", "--dry-run"], root);
+    expect(textResult.status).toBe(1);
+    expect(textResult.stderr).toContain("No service was found to export");
+    for (const suggestion of suggestions) expect(textResult.stderr).toContain(`→ ${suggestion}`);
+    expect(textResult.stderr).not.toContain("→ - ");
+    expect(textResult.stderr).not.toContain("Exported:");
+    expect(textResult.stdout).toBe("");
+
+    const jsonResult = await runCommandInProcess(
+      exportCommand,
+      ["compose", "--dry-run", "--json"],
+      root,
+    );
+    expect(jsonResult.status).toBe(1);
+    expect(parseEnvelope(jsonResult.stdout)).toMatchObject({
+      data: null,
+      errors: [{ code: "EXPORT_FAILED", message: "No service was found to export", suggestions }],
+    });
+  });
+
+  it("does not rewrite similar suggestions for an unrelated exporter failure", async () => {
+    mocks.spawn.mockImplementation(
+      fakeSpawn({ code: 1, stderr: "Error: Other failure\n-> - retain this unrelated hint\n" })
+        .spawnFn,
+    );
+    const result = await runCommandInProcess(
+      exportCommand,
+      ["render", "--json"],
+      createTempProject(),
+    );
+    expect(result.status).toBe(1);
+    expect(parseEnvelope(result.stdout)).toMatchObject({
+      data: null,
+      errors: [{ message: "Other failure", suggestions: ["- retain this unrelated hint"] }],
+    });
+  });
+
   it.each(["render", "wrangler", "compose", "sevalla"])(
     "wraps %s output in one JSON envelope",
     async (target) => {
