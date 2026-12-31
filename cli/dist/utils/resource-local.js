@@ -95,10 +95,11 @@ export function applyLocalScaffold(input) {
     let command;
     if (resourceType === "frontend" && frontendFramework) {
         if (frontendFramework.kind === "server") {
-            // A server framework (Next.js) owns its dev server; its own `dev` script already runs on the host. The route
-            // prefix it was scaffolded for (/<name>/health) only exists behind Flisk's gateway, so the host probes the root.
+            // A server framework (Next.js) owns its dev server; its own `dev` script already runs on the host. With
+            // FLISK_BASE_PATH unset, its generated health route lives at /health/ (matching trailingSlash: true) instead of
+            // /<name>/health, so Flisk probes the quiet health route rather than logging GET / every 2 s (#1540).
             command = runCommand;
-            serviceJson.healthCheckPath = "/";
+            serviceJson.healthCheckPath = "/health/";
         }
         else {
             if (!frontendFramework.vite) {

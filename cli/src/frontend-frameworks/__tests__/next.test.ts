@@ -60,4 +60,45 @@ describe("next frontend provider", () => {
     expect(without).not.toContain("src/app/health-card.tsx");
     expect(withBackend).toContain("src/app/health-card.tsx");
   });
+
+  it("ignores only the health route in Next.js incoming request logs (#1540)", async () => {
+    const configFile = nextFrontendProvider
+      .createFiles("demo", {})
+      .find((f) => f.filename === "next.config.mjs");
+    expect(configFile).toBeDefined();
+    const content = String(configFile?.content);
+    const load = async (basePath?: string) => {
+      const previous = process.env.FLISK_BASE_PATH;
+      if (basePath === undefined) delete process.env.FLISK_BASE_PATH;
+      else process.env.FLISK_BASE_PATH = basePath;
+      try {
+        const encoded = Buffer.from(content, "utf8").toString("base64");
+        const mod = (await import(
+          `data:text/javascript;base64,${encoded}#${basePath ?? "host"}`
+        )) as {
+          default: {
+            logging?: { incomingRequests?: { ignore?: RegExp[] } };
+          };
+        };
+        return mod.default.logging?.incomingRequests?.ignore ?? [];
+      } finally {
+        if (previous === undefined) delete process.env.FLISK_BASE_PATH;
+        else process.env.FLISK_BASE_PATH = previous;
+      }
+    };
+
+    const hostIgnore = await load(undefined);
+    expect(hostIgnore.some((re) => re.test("/health"))).toBe(true);
+    expect(hostIgnore.some((re) => re.test("/health/"))).toBe(true);
+    expect(hostIgnore.some((re) => re.test("/"))).toBe(false);
+    expect(hostIgnore.some((re) => re.test("/dashboard/health"))).toBe(false);
+    expect(hostIgnore.some((re) => re.test("/api/health"))).toBe(false);
+
+    const prefixedIgnore = await load("/site");
+    expect(prefixedIgnore.some((re) => re.test("/health/"))).toBe(true);
+    expect(prefixedIgnore.some((re) => re.test("/site/health"))).toBe(true);
+    expect(prefixedIgnore.some((re) => re.test("/site/health/"))).toBe(true);
+    expect(prefixedIgnore.some((re) => re.test("/site/"))).toBe(false);
+    expect(prefixedIgnore.some((re) => re.test("/site/dashboard/health"))).toBe(false);
+  });
 });
