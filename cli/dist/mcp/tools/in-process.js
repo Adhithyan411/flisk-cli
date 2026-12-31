@@ -29,7 +29,12 @@ export function toolProjectRoot(value) {
  */
 export function inProcessResult(build) {
     try {
-        return { data: build(), isError: false };
+        const envelope = build();
+        const data = envelope.data;
+        return {
+            data: envelope,
+            isError: envelope.errors.length > 0 || data?.ok === false,
+        };
     }
     catch (error) {
         const { error: machineError } = toMachineError(error);

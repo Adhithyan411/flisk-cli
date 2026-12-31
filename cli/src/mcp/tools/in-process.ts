@@ -36,7 +36,12 @@ export function toolProjectRoot(value: unknown): string {
  */
 export function inProcessResult(build: () => MachineEnvelope<unknown>): McpToolResult {
   try {
-    return { data: build(), isError: false };
+    const envelope = build();
+    const data = envelope.data as { ok?: unknown } | null;
+    return {
+      data: envelope,
+      isError: envelope.errors.length > 0 || data?.ok === false,
+    };
   } catch (error) {
     const { error: machineError } = toMachineError(error);
     return { data: createMachineEnvelope(null, [machineError]), isError: true };
