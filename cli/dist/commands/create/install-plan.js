@@ -258,18 +258,33 @@ export function stopCreateInstalls() {
 }
 /**
  * Remove a project `flisk create` left half-installed. A folder create made is deleted; a folder that
- * was already empty is emptied again so the same `flisk create` command can run.
+ * was already empty is emptied again so the same `flisk create` command can run. Returns false when
+ * removal fails, for example because a file is still locked.
  */
-export function discardInterruptedCreate(projectDir, createdFolder) {
+export function discardInterruptedCreate(projectDir, createdFolder, remove = rmSync) {
     if (!existsSync(projectDir))
-        return;
-    if (createdFolder) {
-        rmSync(projectDir, { recursive: true, force: true });
-        return;
+        return true;
+    try {
+        if (createdFolder) {
+            remove(projectDir, { recursive: true, force: true });
+            return !existsSync(projectDir);
+        }
+        for (const name of readdirSync(projectDir)) {
+            remove(join(projectDir, name), { recursive: true, force: true });
+        }
+        return readdirSync(projectDir).length === 0;
     }
-    for (const name of readdirSync(projectDir)) {
-        rmSync(join(projectDir, name), { recursive: true, force: true });
+    catch {
+        return false;
     }
+}
+/** Stop installers and clean up after Ctrl+C. Returns the message to print (#1427). */
+export function interruptCreateInstall(projectDir, createdFolder, remove = rmSync) {
+    stopCreateInstalls();
+    if (discardInterruptedCreate(projectDir, createdFolder, remove)) {
+        return `Interrupted during dependency installation. Removed the partial project at ${projectDir}. Run the same flisk create command again.`;
+    }
+    return `Interrupted during dependency installation. Could not remove ${projectDir}. Remove that folder, then run the same flisk create command again.`;
 }
 /**
  * While dependency installation runs, Ctrl+C stops the installers and removes the partial project
@@ -277,9 +292,7 @@ export function discardInterruptedCreate(projectDir, createdFolder) {
  */
 export async function withCreateInstallInterrupt(projectDir, createdFolder, run) {
     const onSigint = () => {
-        stopCreateInstalls();
-        discardInterruptedCreate(projectDir, createdFolder);
-        console.error(`Interrupted during dependency installation. Removed the partial project at ${projectDir}. Run the same flisk create command again.`);
+        console.error(interruptCreateInstall(projectDir, createdFolder));
         process.exit(130);
     };
     process.once("SIGINT", onSigint);

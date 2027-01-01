@@ -38,6 +38,7 @@ import {
   dryRunResult,
   installServices,
   installSpawn,
+  interruptCreateInstall,
   renderStep,
   resolveStartIntent,
   runPlanSteps,
@@ -630,13 +631,26 @@ describe("discardInterruptedCreate", () => {
     const made = join(dir, "made");
     mkdirSync(join(made, "web"), { recursive: true });
     writeFileSync(join(made, "web", "package.json"), "{}\n");
-    discardInterruptedCreate(made, true);
+    expect(discardInterruptedCreate(made, true)).toBe(true);
     expect(() => readdirSync(made)).toThrow();
 
     const theirs = join(dir, "theirs");
     mkdirSync(join(theirs, "web"), { recursive: true });
     writeFileSync(join(theirs, "web", "package.json"), "{}\n");
-    discardInterruptedCreate(theirs, false);
+    expect(discardInterruptedCreate(theirs, false)).toBe(true);
     expect(readdirSync(theirs)).toEqual([]);
+  });
+
+  it("reports the leftover path and how to retry when removal fails (#1427)", () => {
+    const made = join(dir, "locked");
+    mkdirSync(join(made, "web"), { recursive: true });
+    writeFileSync(join(made, "web", "package.json"), "{}\n");
+    const message = interruptCreateInstall(made, true, () => {
+      throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+    });
+    expect(message).toContain(made);
+    expect(message).toContain("Could not remove");
+    expect(message).toContain("run the same flisk create command again");
+    expect(readdirSync(made)).toEqual(["web"]);
   });
 });
