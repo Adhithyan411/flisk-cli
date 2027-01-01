@@ -199,7 +199,7 @@ export function disableDatabaseCapability(projectRoot) {
  * Why the router and the shared Postgres run (or not) for this project (#2963): a setting in `.flisk/project.json` or a
  * flag first, then the resources that use the service.
  */
-export function describePlatformServices(projectRoot, resources, options) {
+export function describePlatformServices(projectRoot, resources, options, inventory = resources) {
     const caps = resolveProjectCapabilities(projectRoot ?? undefined, options);
     const declared = ((projectRoot ? readProjectJson(projectRoot)?.capabilities : undefined) ??
         {});
@@ -207,7 +207,7 @@ export function describePlatformServices(projectRoot, resources, options) {
     const native = resources.length > 0 && isNativeProject(resources);
     const labels = { gateway: "router (Traefik)", database: "PostgreSQL" };
     // Status lists the resources that actually declare the database, not every backend-side type (#342).
-    const databaseUsers = statusSharedPostgresUsers(resources);
+    const databaseUsers = statusSharedPostgresUsers(resources, inventory);
     return ["gateway", "database"].map((capability) => {
         const isEnabled = caps[capability] !== false &&
             (!native || declared[capability] === true || needs[capability].isNeeded);

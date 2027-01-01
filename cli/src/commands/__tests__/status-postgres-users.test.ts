@@ -66,3 +66,34 @@ it("still lists a resource that depends on postgres as a PostgreSQL user", () =>
     reason: "on: used by 1 resource",
   });
 });
+
+it("lists a stack resource that depends on a database in another stack (#342)", () => {
+  const cwd = createTempProject({
+    projectJson: {},
+    stacks: {
+      main: {
+        api: { appType: "backend", stack: "main", schemaVersion: 1, port: 3001, dependsOn: ["db"] },
+      },
+      storage: {
+        db: {
+          appType: "database",
+          stack: "storage",
+          schemaVersion: 1,
+          framework: "postgres",
+          port: 5432,
+        },
+      },
+    },
+  });
+  const json = runFlisk(["status", "--stack", "main", "--json"], { cwd, timeout: 60_000 });
+  const envelope = JSON.parse(json.stdout) as {
+    data: { platformServices: Array<{ capability: string; users: string[]; reason: string }> };
+  };
+  const database = envelope.data.platformServices.find(
+    (service) => service.capability === "database",
+  );
+  expect(database).toMatchObject({
+    users: ["api"],
+    reason: "on: used by 1 resource",
+  });
+});

@@ -48,8 +48,12 @@ const DATABASE_CLIENT_FEATURES = ["prisma", "drizzle"] as const;
  * `dependsOn` / `database-management` opt-in, Prisma or Drizzle, or an agent whose checkpoints
  * live in Postgres. A backend, worker or files-durability agent with `dependsOn: []` is not a user (#342).
  */
-export function statusSharedPostgresUsers(resources: readonly DiscoveredResource[]): string[] {
-  const databaseNames = resources
+export function statusSharedPostgresUsers(
+  resources: readonly DiscoveredResource[],
+  inventory: readonly DiscoveredResource[] = resources,
+): string[] {
+  // Database names come from the whole project so a stack filter cannot hide a database another stack owns (#342).
+  const databaseNames = inventory
     .filter((resource) => resource.config?.appType === "database")
     .map((resource) => resource.name);
   return resources

@@ -255,6 +255,7 @@ export function describePlatformServices(
   projectRoot: string | null | undefined,
   resources: readonly DiscoveredResource[],
   options?: Record<string, unknown>,
+  inventory: readonly DiscoveredResource[] = resources,
 ): PlatformServiceReport[] {
   const caps = resolveProjectCapabilities(projectRoot ?? undefined, options);
   const declared = ((projectRoot ? readProjectJson(projectRoot)?.capabilities : undefined) ??
@@ -263,7 +264,7 @@ export function describePlatformServices(
   const native = resources.length > 0 && isNativeProject(resources);
   const labels = { gateway: "router (Traefik)", database: "PostgreSQL" } as const;
   // Status lists the resources that actually declare the database, not every backend-side type (#342).
-  const databaseUsers = statusSharedPostgresUsers(resources);
+  const databaseUsers = statusSharedPostgresUsers(resources, inventory);
   return (["gateway", "database"] as const).map((capability) => {
     const isEnabled =
       caps[capability] !== false &&
