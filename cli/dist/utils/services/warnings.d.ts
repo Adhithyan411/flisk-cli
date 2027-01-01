@@ -1,4 +1,4 @@
-import type { DiscoveryProblem } from "../../types/index.js";
+import type { DiscoveryProblem, MachineError } from "../../types/index.js";
 /** One already-formatted warning line, ready to show the user. */
 export type ServiceWarningPrint = (line: string) => void;
 export interface ServiceWarnings {
@@ -33,3 +33,8 @@ export declare function skippedServiceFiles(problems: readonly DiscoveryProblem[
         reason: string;
     }[];
 };
+/**
+ * JSON `errors` for service.json files discovery skipped. `resources --json` and `status --json` exit 1 for those
+ * files (#552), so a consumer that reads `errors` must see why (#1574). Empty when nothing was skipped.
+ */
+export declare function skippedServiceFileErrors(problems: readonly DiscoveryProblem[], projectRoot?: string | null): MachineError[];
