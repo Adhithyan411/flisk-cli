@@ -30,6 +30,7 @@ export {
 // Warn-once printing and the `--json` skipped-files envelope.
 export {
   resetPrintedServiceWarnings,
+  skippedServiceFileErrors,
   skippedServiceFiles,
   warnAboutSkippedFiles,
 } from "./services/warnings.js";

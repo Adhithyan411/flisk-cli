@@ -38,6 +38,7 @@ export function inProcessResult(build: () => MachineEnvelope<unknown>): McpToolR
   try {
     const envelope = build();
     const data = envelope.data as { ok?: unknown } | null;
+    // A skipped manifest or a failed runtime check is an error result, matching the CLI envelope (#1574, #887).
     return {
       data: envelope,
       isError: envelope.errors.length > 0 || data?.ok === false,

@@ -23,7 +23,7 @@ import { isHealthCheckOptional } from "../../utils/service-manifest.js";
 import { isLiveHealthFailure, readinessFromNativeStates } from "../../utils/service-readiness.js";
 import { deriveServiceStates } from "../../utils/service-runtime-state.js";
 import { sampleServiceUsage, } from "../../utils/service-usage.js";
-import { skippedServiceFiles } from "../../utils/services.js";
+import { skippedServiceFileErrors, skippedServiceFiles } from "../../utils/services.js";
 import { groupSharedPostgres, readProjectName } from "../../utils/shared-infra.js";
 import { groupServicesByStack, hasNoOwnProcess, healthCountedResources, unhealthyServiceNames, } from "../../utils/status-groups.js";
 import { buildServicePorts, buildStackPorts } from "../../utils/status-ports.js";
@@ -467,7 +467,10 @@ export async function statusAction(options, command) {
             : null;
         if (options.json) {
             const foreignCode = foreignTilt ? "TILT_FOREIGN_PROJECT" : "TILT_STATUS_UNAVAILABLE";
-            const errors = queryError ? [{ code: foreignCode, message: queryError }] : [];
+            const errors = [
+                ...(queryError ? [{ code: foreignCode, message: queryError }] : []),
+                ...skippedServiceFileErrors(discovery.problems, projectRoot),
+            ];
             // A native run answers the readiness question agents poll (data.tilt.readiness.ready) from its own run state.
             if (nativeStates) {
                 readiness = readinessFromNativeStates(nativeStates, getOptionalHealthResourceNames(discovery.resources));
@@ -575,10 +578,12 @@ export async function statusAction(options, command) {
                 unhealthy: unhealthyServiceNames(healthResources, serviceStates),
             };
             console.log(JSON.stringify(createMachineEnvelope(data, errors)));
-            if (errors.length > 0) {
+            if (queryError) {
                 console.error(queryError);
                 process.exit(1);
             }
+            if (errors.length > 0)
+                process.exitCode = 1;
             if (options.strict) {
                 failStrictStatus(strictNotReadyForRun(healthResources, serviceStates, discovery.resources.length));
             }

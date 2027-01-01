@@ -17,7 +17,7 @@ import { addProjectOption } from "../utils/project-resolution.js";
 import { relativeResourceFolder, relativeResourceManifest, } from "../utils/resource-relative-path.js";
 import { formatFilterableResourceTypes, formatResourceTypeAliases, } from "../utils/resource-type-list.js";
 import { applyServiceLocalOverrides } from "../utils/service-local-overrides.js";
-import { discoverResourcesWithProblems, discoverStackNames, skippedServiceFiles, stackExists, } from "../utils/services.js";
+import { discoverResourcesWithProblems, discoverStackNames, skippedServiceFileErrors, skippedServiceFiles, stackExists, } from "../utils/services.js";
 import { includes } from "../utils/validation.js";
 function matchesResourceType(resource, filter) {
     const storedType = resource.config?.appType ?? resource.type;
@@ -79,7 +79,7 @@ export function resourcesEnvelope(projectRoot, options = {}) {
         resources: data,
         ...skippedServiceFiles(problems, projectRoot),
         overrides: applyServiceLocalOverrides(discovered.filter((resource) => isNativeService(resource))).overrides,
-    });
+    }, skippedServiceFileErrors(problems, projectRoot));
 }
 export async function runResourcesList(options) {
     const action = async () => {
