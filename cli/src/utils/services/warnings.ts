@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import { relative, sep } from "node:path";
-import type { DiscoveryProblem } from "../../types/index.js";
+import type { DiscoveryProblem, MachineError } from "../../types/index.js";
+import { machineError } from "../machine-output.js";
 import { findProjectRoot } from "../paths.js";
 
 /** One already-formatted warning line, ready to show the user. */
@@ -74,4 +75,23 @@ export function skippedServiceFiles(
       reason: problem.reason,
     })),
   };
+}
+
+const SKIPPED_SERVICE_JSON_SUGGESTIONS = [
+  "Fix that service.json",
+  "Check every service.json with: flisk config verify",
+] as const;
+
+/**
+ * JSON `errors` for service.json files discovery skipped. `resources --json` and `status --json` exit 1 for those
+ * files (#552), so a consumer that reads `errors` must see why (#1574). Empty when nothing was skipped.
+ */
+export function skippedServiceFileErrors(
+  problems: readonly DiscoveryProblem[],
+  projectRoot: string | null = findProjectRoot(),
+): MachineError[] {
+  const skipped = skippedServiceFiles(problems, projectRoot).skipped ?? [];
+  return skipped.map(({ file, reason }) =>
+    machineError("CONFIG_INVALID", `skipped ${file}: ${reason}`, SKIPPED_SERVICE_JSON_SUGGESTIONS),
+  );
 }

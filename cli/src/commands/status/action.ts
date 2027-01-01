@@ -47,7 +47,7 @@ import {
   type ServiceUsageTarget,
   sampleServiceUsage,
 } from "../../utils/service-usage.js";
-import { skippedServiceFiles } from "../../utils/services.js";
+import { skippedServiceFileErrors, skippedServiceFiles } from "../../utils/services.js";
 import { groupSharedPostgres, readProjectName } from "../../utils/shared-infra.js";
 import {
   groupServicesByStack,
@@ -593,7 +593,10 @@ export async function statusAction(options: StatusActionOptions, command: Comman
 
     if (options.json) {
       const foreignCode = foreignTilt ? "TILT_FOREIGN_PROJECT" : "TILT_STATUS_UNAVAILABLE";
-      const errors = queryError ? [{ code: foreignCode, message: queryError }] : [];
+      const errors = [
+        ...(queryError ? [{ code: foreignCode, message: queryError }] : []),
+        ...skippedServiceFileErrors(discovery.problems, projectRoot),
+      ];
       // A native run answers the readiness question agents poll (data.tilt.readiness.ready) from its own run state.
       if (nativeStates) {
         readiness = readinessFromNativeStates(
@@ -717,10 +720,11 @@ export async function statusAction(options: StatusActionOptions, command: Comman
         unhealthy: unhealthyServiceNames(healthResources, serviceStates),
       };
       console.log(JSON.stringify(createMachineEnvelope(data, errors)));
-      if (errors.length > 0) {
+      if (queryError) {
         console.error(queryError);
         process.exit(1);
       }
+      if (errors.length > 0) process.exitCode = 1;
       if (options.strict) {
         failStrictStatus(
           strictNotReadyForRun(healthResources, serviceStates, discovery.resources.length),

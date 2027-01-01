@@ -32,7 +32,12 @@ const EXPECTED_EXPORTS: Array<[Record<string, unknown>, string[]]> = [
   ],
   [
     warnings as Record<string, unknown>,
-    ["resetPrintedServiceWarnings", "skippedServiceFiles", "warnAboutSkippedFiles"],
+    [
+      "resetPrintedServiceWarnings",
+      "skippedServiceFileErrors",
+      "skippedServiceFiles",
+      "warnAboutSkippedFiles",
+    ],
   ],
 ];
 

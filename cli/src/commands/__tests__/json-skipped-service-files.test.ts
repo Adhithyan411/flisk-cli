@@ -33,10 +33,26 @@ describe.each([
     const { status, stderr, envelope } = json(args, project(true));
 
     expect(status).toBe(partialExitCode);
-    expect(envelope.errors).toEqual([]);
     expect(envelope.data.skipped).toEqual([
       { file: BROKEN, reason: expect.stringMatching(/^invalid JSON/) },
     ]);
+    if (partialExitCode === 1) {
+      // Exit 1 must be explained in `errors`, not only in `data.skipped` (#1574).
+      expect(envelope.errors).toEqual([
+        {
+          code: "CONFIG_INVALID",
+          message: expect.stringMatching(
+            new RegExp(`^skipped ${BROKEN.replaceAll("/", "\\/")}: invalid JSON`),
+          ),
+          suggestions: [
+            "Fix that service.json",
+            "Check every service.json with: flisk config verify",
+          ],
+        },
+      ]);
+    } else {
+      expect(envelope.errors).toEqual([]);
+    }
     // The human warning stays on stderr, as before.
     expect(stderr).toContain(`skipped `);
     expect(stderr.replaceAll("\\", "/")).toContain(BROKEN);
@@ -46,6 +62,7 @@ describe.each([
     const { status, envelope } = json(args, project(false));
 
     expect(status).toBe(0);
+    expect(envelope.errors).toEqual([]);
     expect(envelope.data).not.toHaveProperty("skipped");
   });
 });
